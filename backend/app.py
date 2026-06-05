@@ -1,5 +1,6 @@
-"""ClipScriber API — Download audio + async transcribe to text."""
+"""ClipScriber API — Download audio + async transcribe to text + auth/payments."""
 import os
+import sys
 import json
 import base64
 import tempfile
@@ -9,11 +10,23 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+# Allow `python backend/app.py` (script) AND `python -m backend.app` (module)
+# Both should find the sibling backend/ modules.
+_BACKEND_PARENT = str(Path(__file__).resolve().parent.parent)
+if _BACKEND_PARENT not in sys.path:
+    sys.path.insert(0, _BACKEND_PARENT)
+
 from flask import Flask, request, jsonify, Response
 from flask_cors import CORS
 
+from backend import db, auth, paypal
+
 app = Flask(__name__)
-CORS(app)
+# Support credentialed CORS so the session cookie is sent on cross-origin
+# requests from clipscriber.com to api.clipscriber.com.
+SITE_ORIGIN = os.getenv("SITE_URL", "https://clipscriber.com").rstrip("/")
+CORS(app, supports_credentials=True, origins=[SITE_ORIGIN, "http://localhost:8787"], allow_headers=["Content-Type"])
 app.config['MAX_CONTENT_LENGTH'] = 100 * 1024 * 1024  # 100MB
 
 YT_DLP = "/root/projects/clipscriber/venv/bin/yt-dlp"
@@ -96,26 +109,83 @@ def get_usage(ip: str) -> dict:
     }
 
 
-def check_and_increment_usage(ip: str) -> tuple[bool, dict]:
-    """Atomically increment counter if under limit. Returns (allowed, usage)."""
+def get_user_usage_and_tier(google_id: str, ip: str) -> tuple[str, dict]:
+    """Compute current tier + usage for the requester.
+
+    Logged-in users: tier is user.tier; usage is keyed by user id (free: 2/day).
+    Anonymous users: tier='free', usage is keyed by IP (2/day).
+    """
+    user = db.get_user(google_id) if google_id else None
+    if user:
+        tier = user["tier"]
+        key = f"user:{google_id}"
+    else:
+        tier = "free"
+        key = f"ip:{ip}"
+
+    if tier in ("pro", "team"):
+        # Paid: unlimited. Return large remaining and special limit string.
+        return tier, {
+            "used": 0,
+            "limit": "unlimited",
+            "remaining": "unlimited",
+            "reset_at": None,
+            "tier": tier,
+        }
+
+    # Free tier: 2/day by key
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     with USAGE_LOCK:
-        rec = USAGE.get(ip)
+        rec = USAGE.get(key)
+        if rec and rec["date"] == today:
+            used = rec["count"]
+        else:
+            used = 0
+    return tier, {
+        "used": used,
+        "limit": DAILY_LIMIT,
+        "remaining": max(0, DAILY_LIMIT - used),
+        "reset_at": _next_utc_midnight_iso(),
+        "tier": tier,
+    }
+
+
+def check_and_increment_usage(ip: str, google_id: str = None) -> tuple[bool, dict]:
+    """Atomically increment counter if under limit. Returns (allowed, usage).
+
+    Bypassed entirely for pro/team users.
+    """
+    user = db.get_user(google_id) if google_id else None
+    if user and user["tier"] in ("pro", "team"):
+        return True, {
+            "used": 0,
+            "limit": "unlimited",
+            "remaining": "unlimited",
+            "reset_at": None,
+            "tier": user["tier"],
+        }
+
+    key = f"user:{google_id}" if google_id else f"ip:{ip}"
+    tier = "free"
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with USAGE_LOCK:
+        rec = USAGE.get(key)
         if rec and rec["date"] == today and rec["count"] >= DAILY_LIMIT:
             usage = {
                 "used": rec["count"],
                 "limit": DAILY_LIMIT,
                 "remaining": 0,
                 "reset_at": _next_utc_midnight_iso(),
+                "tier": tier,
             }
             return False, usage
         if rec and rec["date"] == today:
             rec["count"] += 1
             used = rec["count"]
         else:
-            USAGE[ip] = {"date": today, "count": 1}
+            USAGE[key] = {"date": today, "count": 1}
             used = 1
-        # Lazy cleanup: drop records from previous days
+        # Lazy cleanup
         stale = [k for k, v in USAGE.items() if v["date"] != today]
         for k in stale:
             USAGE.pop(k, None)
@@ -124,6 +194,7 @@ def check_and_increment_usage(ip: str) -> tuple[bool, dict]:
         "limit": DAILY_LIMIT,
         "remaining": max(0, DAILY_LIMIT - used),
         "reset_at": _next_utc_midnight_iso(),
+        "tier": tier,
     }
     return True, usage
 
@@ -131,6 +202,8 @@ def check_and_increment_usage(ip: str) -> tuple[bool, dict]:
 # ---------- Health ----------
 @app.route("/health")
 def health():
+    user = auth.current_user()
+    _, usage = get_user_usage_and_tier(user["google_id"] if user else None, get_client_ip())
     return jsonify({
         "status": "ok",
         "ytdlp": _ytdlp_version(),
@@ -138,21 +211,81 @@ def health():
         "proxy_configured": bool(PROXY),
         "proxy_host": PROXY.split("@")[-1] if PROXY else "none",
         "active_jobs": len([j for j in JOBS.values() if j["status"] == "processing"]),
-        "usage": get_usage(get_client_ip()),
+        "usage": usage,
+        "auth": {
+            "google_configured": bool(auth.GOOGLE_CLIENT_ID and auth.GOOGLE_CLIENT_SECRET),
+            "dev_auth_enabled": auth.DEV_AUTH_ENABLED,
+        },
+        "paypal_configured": bool(paypal.PAYPAL_CLIENT_ID and paypal.PAYPAL_SECRET),
     })
 
 
 # ---------- Usage (read-only, no increment) ----------
 @app.route("/api/usage")
 def usage():
-    """Return current usage for the calling IP. Does NOT count as a use."""
+    """Return current usage for the calling user/IP. Does NOT count as a use."""
+    user = auth.current_user()
+    google_id = user["google_id"] if user else None
     ip = get_client_ip()
-    info = get_usage(ip)
+    _, info = get_user_usage_and_tier(google_id, ip)
     resp = jsonify(info)
-    resp.headers["X-Usage-Limit"] = str(info["limit"])
+    if isinstance(info["limit"], int):
+        resp.headers["X-Usage-Limit"] = str(info["limit"])
     resp.headers["X-Usage-Used"] = str(info["used"])
-    resp.headers["X-Usage-Remaining"] = str(info["remaining"])
+    resp.headers["X-Usage-Tier"] = info["tier"]
     return resp
+
+
+# ---------- Auth (Google OAuth + session) ----------
+@app.route("/api/auth/login")
+def auth_login():
+    return auth.login()
+
+
+@app.route("/api/auth/callback")
+def auth_callback():
+    return auth.callback()
+
+
+@app.route("/api/auth/me")
+def auth_me():
+    return auth.me()
+
+
+@app.route("/api/auth/logout", methods=["POST"])
+def auth_logout():
+    return auth.logout()
+
+
+@app.route("/api/auth/dev-login")
+def auth_dev_login():
+    """DEV_AUTH=1 only. Create a session without going through Google."""
+    return auth.dev_login()
+
+
+# ---------- PayPal ----------
+@app.route("/api/paypal/create-order", methods=["POST"])
+def paypal_create():
+    user, err = auth.current_user_required()
+    if err:
+        return err
+    return paypal.create_order(user)
+
+
+@app.route("/api/paypal/capture-order", methods=["POST"])
+def paypal_capture():
+    user, err = auth.current_user_required()
+    if err:
+        return err
+    return paypal.capture_order(user)
+
+
+@app.route("/api/paypal/orders", methods=["GET"])
+def paypal_orders():
+    user, err = auth.current_user_required()
+    if err:
+        return err
+    return paypal.list_orders(user)
 
 
 # ---------- Async job endpoints ----------
@@ -161,12 +294,15 @@ def transcribe_async():
     """Kick off async transcription. Returns job_id immediately."""
     cleanup_jobs()
 
-    # Usage limit: free tier caps daily transcriptions per IP.
+    # Usage limit: free tier caps daily transcriptions per user/IP.
+    # Pro/team users bypass entirely.
+    user = auth.current_user()
+    google_id = user["google_id"] if user else None
     ip = get_client_ip()
-    allowed, usage = check_and_increment_usage(ip)
+    allowed, usage = check_and_increment_usage(ip, google_id)
     if not allowed:
         return jsonify({
-            "error": f"Daily limit reached ({DAILY_LIMIT} transcriptions per day). Resets at UTC midnight.",
+            "error": f"Daily limit reached ({DAILY_LIMIT} transcriptions per day). Resets at UTC midnight. Upgrade to Pro for unlimited.",
             "code": "daily_limit",
             "usage": usage,
         }), 429
