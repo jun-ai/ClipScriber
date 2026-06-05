@@ -10,20 +10,20 @@ and file upload work fine without a proxy.
 
 ## How to configure
 
-Set the `TIKTOK_PROXY` environment variable before starting the download API:
+Set the `TIKTOK_PROXY` environment variable before starting the API:
 
 ```bash
 # Format: http://username:password@host:port
 export TIKTOK_PROXY="http://user:pass@resi-proxy.example.com:10000"
 cd ~/projects/clipscriber
-venv/bin/python backend/download_api.py
+venv/bin/python backend/app.py
 ```
 
 Or pass it inline:
 
 ```bash
 TIKTOK_PROXY="http://user:pass@host:port" \
-  venv/bin/python backend/download_api.py
+  venv/bin/python backend/app.py
 ```
 
 ## Recommended providers (Chinese payment accepted)
