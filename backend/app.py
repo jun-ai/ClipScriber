@@ -1,0 +1,457 @@
+"""ClipScriber API — Download audio + async transcribe to text."""
+import os
+import json
+import base64
+import tempfile
+import subprocess
+import threading
+import time
+import uuid
+from pathlib import Path
+from flask import Flask, request, jsonify, Response
+from flask_cors import CORS
+
+app = Flask(__name__)
+CORS(app)
+app.config['MAX_CONTENT_LENGTH'] = 100 * 1024 * 1024  # 100MB
+
+YT_DLP = "/root/projects/clipscriber/venv/bin/yt-dlp"
+DOWNLOAD_DIR = Path("/tmp/clipscriber-downloads")
+DOWNLOAD_DIR.mkdir(exist_ok=True)
+PROXY = os.getenv("TIKTOK_PROXY", "").strip()
+
+# Lazy-loaded Whisper model
+_whisper_model = None
+_model_lock = threading.Lock()
+
+
+def get_whisper():
+    global _whisper_model
+    if _whisper_model is None:
+        with _model_lock:
+            if _whisper_model is None:
+                from faster_whisper import WhisperModel
+                _whisper_model = WhisperModel("small", device="cpu", compute_type="int8")
+    return _whisper_model
+
+
+# Async job storage (in-memory; OK for single-process MVP)
+JOBS = {}
+JOB_LOCK = threading.Lock()
+JOB_TTL = 3600  # 1 hour
+
+
+def cleanup_jobs():
+    """Remove jobs older than TTL."""
+    now = time.time()
+    with JOB_LOCK:
+        stale = [jid for jid, j in JOBS.items() if now - j.get("created", 0) > JOB_TTL]
+        for jid in stale:
+            JOBS.pop(jid, None)
+
+
+# ---------- Health ----------
+@app.route("/health")
+def health():
+    return jsonify({
+        "status": "ok",
+        "ytdlp": _ytdlp_version(),
+        "whisper_loaded": _whisper_model is not None,
+        "proxy_configured": bool(PROXY),
+        "proxy_host": PROXY.split("@")[-1] if PROXY else "none",
+        "active_jobs": len([j for j in JOBS.values() if j["status"] == "processing"]),
+    })
+
+
+# ---------- Async job endpoints ----------
+@app.route("/api/transcribe-async", methods=["POST"])
+def transcribe_async():
+    """Kick off async transcription. Returns job_id immediately."""
+    cleanup_jobs()
+    job_id = str(uuid.uuid4())[:8]
+    JOBS[job_id] = {
+        "status": "processing",
+        "stage": "queued",
+        "created": time.time(),
+        "result": None,
+        "error": None,
+    }
+
+    # Parse input — JSON body with URL, or multipart with file
+    if request.content_type and "multipart" in request.content_type:
+        if 'file' not in request.files:
+            JOBS[job_id]["status"] = "error"
+            JOBS[job_id]["error"] = "No file uploaded"
+            return jsonify({"error": "No file uploaded"}), 400
+        file = request.files['file']
+        if file.filename == '':
+            JOBS[job_id]["status"] = "error"
+            JOBS[job_id]["error"] = "Empty filename"
+            return jsonify({"error": "Empty filename"}), 400
+        suffix = Path(file.filename).suffix or ".mp3"
+        with tempfile.NamedTemporaryFile(suffix=suffix, dir=str(DOWNLOAD_DIR), delete=False) as tmp:
+            file.save(tmp.name)
+            audio_path = tmp.name
+        thread = threading.Thread(
+            target=_run_job_file,
+            args=(job_id, audio_path),
+            daemon=True,
+        )
+    else:
+        data = request.get_json(silent=True) or {}
+        url = data.get("url", "").strip()
+        if not url:
+            JOBS[job_id]["status"] = "error"
+            JOBS[job_id]["error"] = "Missing url"
+            return jsonify({"error": "Missing url"}), 400
+        thread = threading.Thread(
+            target=_run_job_url,
+            args=(job_id, url),
+            daemon=True,
+        )
+
+    thread.start()
+    return jsonify({
+        "job_id": job_id,
+        "status": "processing",
+        "status_url": f"/api/jobs/{job_id}",
+        "poll_interval_ms": 2000,
+    })
+
+
+@app.route("/api/jobs/<job_id>")
+def get_job(job_id):
+    job = JOBS.get(job_id)
+    if not job:
+        return jsonify({"error": "Job not found or expired"}), 404
+    response = {
+        "job_id": job_id,
+        "status": job["status"],
+        "stage": job.get("stage"),
+        "created": job["created"],
+        "elapsed_s": round(time.time() - job["created"], 1),
+    }
+    if job["status"] == "done":
+        response["result"] = job["result"]
+    elif job["status"] == "error":
+        response["error"] = job.get("error")
+    return jsonify(response)
+
+
+@app.route("/api/jobs/<job_id>/download/<format>")
+def download_job(job_id, format):
+    """Download completed job as plain text (.txt) or subtitle (.srt)."""
+    job = JOBS.get(job_id)
+    if not job:
+        return jsonify({"error": "Job not found or expired"}), 404
+    if job["status"] != "done":
+        return jsonify({"error": "Job not complete yet"}), 409
+
+    segments = job["result"].get("segments", [])
+    if format == "txt":
+        content = segments_to_text(segments)
+        filename = "transcription.txt"
+        mime = "text/plain; charset=utf-8"
+    elif format == "srt":
+        content = segments_to_srt(segments)
+        filename = "transcription.srt"
+        mime = "text/plain; charset=utf-8"
+    else:
+        return jsonify({"error": "Unknown format (use txt or srt)"}), 400
+
+    return Response(
+        content,
+        mimetype=mime,
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+def _run_job_url(job_id: str, url: str):
+    """Background task: download URL → transcribe."""
+    audio_path = None
+    try:
+        with JOB_LOCK:
+            JOBS[job_id]["stage"] = "downloading"
+        audio_path, _ = _download_audio_ytdlp(url)
+
+        with JOB_LOCK:
+            JOBS[job_id]["stage"] = "transcribing"
+        segments, info = _transcribe_file(audio_path)
+
+        with JOB_LOCK:
+            JOBS[job_id]["status"] = "done"
+            JOBS[job_id]["result"] = {
+                "text": segments_to_text(segments),
+                "segments": segments,
+                "language": info.get("language"),
+                "duration": info.get("duration"),
+                "segment_count": len(segments),
+            }
+    except Exception as e:
+        with JOB_LOCK:
+            JOBS[job_id]["status"] = "error"
+            JOBS[job_id]["error"] = str(e)
+    finally:
+        if audio_path and os.path.exists(audio_path):
+            try:
+                os.unlink(audio_path)
+            except OSError:
+                pass
+
+
+def _run_job_file(job_id: str, audio_path: str):
+    """Background task: transcribe uploaded file (convert video → mp3 first)."""
+    converted_path = None
+    try:
+        # If file is a video, convert to mp3 first (faster + smaller)
+        suffix = Path(audio_path).suffix.lower()
+        if suffix in {".mp4", ".mov", ".webm", ".avi", ".mkv", ".flv", ".m4v"}:
+            with JOB_LOCK:
+                JOBS[job_id]["stage"] = "extracting_audio"
+            converted_path = audio_path + ".mp3"
+            result = subprocess.run([
+                "ffmpeg", "-y", "-i", audio_path,
+                "-vn", "-c:a", "libmp3lame", "-ab", "128k",
+                "-ar", "44100", converted_path
+            ], capture_output=True, timeout=60)
+            if result.returncode != 0:
+                raise RuntimeError(f"ffmpeg extract failed: {result.stderr[:300].decode('utf-8', 'replace')}")
+            transcribe_path = converted_path
+        else:
+            transcribe_path = audio_path
+
+        with JOB_LOCK:
+            JOBS[job_id]["stage"] = "transcribing"
+        segments, info = _transcribe_file(transcribe_path)
+
+        with JOB_LOCK:
+            JOBS[job_id]["status"] = "done"
+            JOBS[job_id]["result"] = {
+                "text": segments_to_text(segments),
+                "segments": segments,
+                "language": info.get("language"),
+                "duration": info.get("duration"),
+                "segment_count": len(segments),
+            }
+    except Exception as e:
+        with JOB_LOCK:
+            JOBS[job_id]["status"] = "error"
+            JOBS[job_id]["error"] = str(e)
+    finally:
+        for p in (audio_path, converted_path):
+            if p and os.path.exists(p):
+                try:
+                    os.unlink(p)
+                except OSError:
+                    pass
+
+
+# ---------- Sync endpoints (kept for backward compat / short jobs) ----------
+@app.route("/api/download", methods=["POST"])
+def download():
+    data = request.get_json() or {}
+    url = data.get("url", "").strip()
+    if not url:
+        return jsonify({"error": "Missing url"}), 400
+    try:
+        audio_path, title = _download_audio_ytdlp(url)
+        with open(audio_path, "rb") as f:
+            audio_bytes = f.read()
+        os.unlink(audio_path)
+        return jsonify({
+            "success": True,
+            "title": title,
+            "size": len(audio_bytes),
+            "audio_b64": base64.b64encode(audio_bytes).decode("ascii"),
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/upload", methods=["POST"])
+def upload():
+    if 'file' not in request.files:
+        return jsonify({"error": "No file uploaded"}), 400
+    file = request.files['file']
+    if file.filename == '':
+        return jsonify({"error": "Empty filename"}), 400
+    try:
+        suffix = Path(file.filename).suffix or ".mp4"
+        with tempfile.NamedTemporaryFile(suffix=suffix, dir=str(DOWNLOAD_DIR), delete=False) as tmp:
+            file.save(tmp.name)
+            input_path = tmp.name
+        out_path = input_path + ".mp3"
+        subprocess.run([
+            "ffmpeg", "-y", "-i", input_path,
+            "-vn", "-c:a", "libmp3lame", "-ab", "128k",
+            "-ar", "44100", out_path
+        ], capture_output=True, timeout=60, check=True)
+        with open(out_path, "rb") as f:
+            audio_bytes = f.read()
+        os.unlink(input_path)
+        os.unlink(out_path)
+        return jsonify({
+            "success": True,
+            "title": file.filename,
+            "size": len(audio_bytes),
+            "audio_b64": base64.b64encode(audio_bytes).decode("ascii"),
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/transcribe", methods=["POST"])
+def transcribe():
+    """Sync transcribe (kept for short files / debugging)."""
+    if 'file' not in request.files:
+        return jsonify({"error": "No file uploaded"}), 400
+    file = request.files['file']
+    if file.filename == '':
+        return jsonify({"error": "Empty filename"}), 400
+    try:
+        suffix = Path(file.filename).suffix or ".mp3"
+        with tempfile.NamedTemporaryFile(suffix=suffix, dir=str(DOWNLOAD_DIR), delete=False) as tmp:
+            file.save(tmp.name)
+            audio_path = tmp.name
+        text, info = _transcribe_file(audio_path)
+        os.unlink(audio_path)
+        return jsonify({
+            "success": True,
+            "text": segments_to_text(text),
+            "segments": text,
+            "language": info.get("language"),
+            "duration": info.get("duration"),
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/transcribe-url", methods=["POST"])
+def transcribe_url():
+    """Sync URL transcribe (may timeout for long videos on public URLs)."""
+    data = request.get_json() or {}
+    url = data.get("url", "").strip()
+    if not url:
+        return jsonify({"error": "Missing url"}), 400
+    audio_path = None
+    try:
+        audio_path, title = _download_audio_ytdlp(url)
+        segments, info = _transcribe_file(audio_path)
+        return jsonify({
+            "success": True,
+            "url": url,
+            "title": title,
+            "text": segments_to_text(segments),
+            "segments": segments,
+            "language": info.get("language"),
+            "duration": info.get("duration"),
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+    finally:
+        if audio_path and os.path.exists(audio_path):
+            try:
+                os.unlink(audio_path)
+            except OSError:
+                pass
+
+
+# ---------- Helpers ----------
+def _download_audio_ytdlp(url: str) -> tuple[str, str]:
+    with tempfile.NamedTemporaryFile(
+        suffix=".tmp", dir=str(DOWNLOAD_DIR), delete=False
+    ) as tmp:
+        out_template = tmp.name.replace(".tmp", ".%(ext)s")
+    os.unlink(out_template.replace(".%(ext)s", ".tmp"))
+
+    cmd = [
+        YT_DLP,
+        "-x", "--audio-format", "mp3", "--audio-quality", "128K",
+        "-o", out_template,
+        "--no-playlist", "--max-filesize", "50m",
+        "--socket-timeout", "30",
+        "--remote-components", "ejs:github",
+    ]
+    if PROXY:
+        cmd.extend(["--proxy", PROXY])
+    cmd.append(url)
+
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if result.returncode != 0:
+        for f in DOWNLOAD_DIR.glob(f"{Path(out_template).stem}*"):
+            f.unlink()
+        raise RuntimeError(f"yt-dlp failed: {result.stderr[:500]}")
+
+    actual_files = list(DOWNLOAD_DIR.glob(f"{Path(out_template).stem}*"))
+    if not actual_files:
+        raise RuntimeError("yt-dlp produced no output file")
+    return str(actual_files[0]), "Downloaded audio"
+
+
+def _transcribe_file(audio_path: str) -> tuple[list, dict]:
+    """Run Whisper. Returns (segments, info)."""
+    model = get_whisper()
+    segments, info = model.transcribe(audio_path, beam_size=5)
+    seg_list = []
+    for seg in segments:
+        seg_list.append({
+            "start": round(seg.start, 1),
+            "end": round(seg.end, 1),
+            "text": seg.text.strip(),
+        })
+    return seg_list, {
+        "language": info.language,
+        "duration": info.duration,
+    }
+
+
+def segments_to_text(segments: list) -> str:
+    """Join segments into readable paragraphs (newline after >1s gaps)."""
+    lines = []
+    for i, seg in enumerate(segments):
+        ts = f"[{format_time(seg['start'])}]"
+        text = seg["text"]
+        # Add blank line between segments that have a >1.5s gap
+        if i > 0 and seg["start"] - segments[i-1]["end"] > 1.5:
+            lines.append("")
+        lines.append(f"{ts} {text}")
+    return "\n".join(lines)
+
+
+def segments_to_srt(segments: list) -> str:
+    """Convert segments to SRT subtitle format."""
+    lines = []
+    for i, seg in enumerate(segments, 1):
+        lines.append(str(i))
+        lines.append(f"{format_srt_time(seg['start'])} --> {format_srt_time(seg['end'])}")
+        lines.append(seg["text"])
+        lines.append("")
+    return "\n".join(lines)
+
+
+def format_time(seconds: float) -> str:
+    """1:23"""
+    m = int(seconds // 60)
+    s = int(seconds % 60)
+    return f"{m}:{s:02d}"
+
+
+def format_srt_time(seconds: float) -> str:
+    """00:01:23,456"""
+    h = int(seconds // 3600)
+    m = int((seconds % 3600) // 60)
+    s = int(seconds % 60)
+    ms = int((seconds * 1000) % 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def _ytdlp_version() -> str:
+    try:
+        result = subprocess.run([YT_DLP, "--version"], capture_output=True, text=True, timeout=5)
+        return result.stdout.strip()
+    except Exception:
+        return "unknown"
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=8787, debug=False)

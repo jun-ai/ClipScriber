@@ -1,0 +1,12 @@
+name = "clipscriber"
+main = "src/worker.js"
+compatibility_date = "2026-06-05"
+
+[ai]
+binding = "AI"
+
+# Use custom_domain approach (already deployed once, this restores it)
+routes = [
+  { pattern = "clipscriber.com", custom_domain = true },
+  { pattern = "www.clipscriber.com", custom_domain = true },
+]
