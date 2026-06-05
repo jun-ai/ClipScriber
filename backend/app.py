@@ -7,6 +7,7 @@ import subprocess
 import threading
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from flask import Flask, request, jsonify, Response
 from flask_cors import CORS
@@ -50,6 +51,83 @@ def cleanup_jobs():
             JOBS.pop(jid, None)
 
 
+# ---------- Usage limits (free tier: N transcriptions per UTC day per IP) ----------
+DAILY_LIMIT = 2
+USAGE = {}  # ip -> {"date": "YYYY-MM-DD", "count": int}
+USAGE_LOCK = threading.Lock()
+
+
+def get_client_ip():
+    """Real client IP behind Cloudflare tunnel.
+
+    CF-Connecting-IP is set by Cloudflare edge and survives the tunnel.
+    X-Forwarded-For is a fallback (first IP in the list is the original client).
+    request.remote_addr is the tunnel's own IP — useless for distinguishing
+    users, but a safe default.
+    """
+    return (
+        request.headers.get("CF-Connecting-IP", "").strip()
+        or (request.headers.get("X-Forwarded-For", "").split(",")[0].strip())
+        or request.remote_addr
+        or "unknown"
+    )
+
+
+def _next_utc_midnight_iso() -> str:
+    tomorrow = datetime.now(timezone.utc).date().toordinal() + 1
+    ts = datetime.fromordinal(tomorrow).replace(tzinfo=timezone.utc)
+    return ts.isoformat().replace("+00:00", "Z")
+
+
+def get_usage(ip: str) -> dict:
+    """Return current usage record for an IP. Does NOT increment."""
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with USAGE_LOCK:
+        rec = USAGE.get(ip)
+        if rec and rec["date"] == today:
+            used = rec["count"]
+        else:
+            used = 0
+    return {
+        "used": used,
+        "limit": DAILY_LIMIT,
+        "remaining": max(0, DAILY_LIMIT - used),
+        "reset_at": _next_utc_midnight_iso(),
+    }
+
+
+def check_and_increment_usage(ip: str) -> tuple[bool, dict]:
+    """Atomically increment counter if under limit. Returns (allowed, usage)."""
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with USAGE_LOCK:
+        rec = USAGE.get(ip)
+        if rec and rec["date"] == today and rec["count"] >= DAILY_LIMIT:
+            usage = {
+                "used": rec["count"],
+                "limit": DAILY_LIMIT,
+                "remaining": 0,
+                "reset_at": _next_utc_midnight_iso(),
+            }
+            return False, usage
+        if rec and rec["date"] == today:
+            rec["count"] += 1
+            used = rec["count"]
+        else:
+            USAGE[ip] = {"date": today, "count": 1}
+            used = 1
+        # Lazy cleanup: drop records from previous days
+        stale = [k for k, v in USAGE.items() if v["date"] != today]
+        for k in stale:
+            USAGE.pop(k, None)
+    usage = {
+        "used": used,
+        "limit": DAILY_LIMIT,
+        "remaining": max(0, DAILY_LIMIT - used),
+        "reset_at": _next_utc_midnight_iso(),
+    }
+    return True, usage
+
+
 # ---------- Health ----------
 @app.route("/health")
 def health():
@@ -60,7 +138,21 @@ def health():
         "proxy_configured": bool(PROXY),
         "proxy_host": PROXY.split("@")[-1] if PROXY else "none",
         "active_jobs": len([j for j in JOBS.values() if j["status"] == "processing"]),
+        "usage": get_usage(get_client_ip()),
     })
+
+
+# ---------- Usage (read-only, no increment) ----------
+@app.route("/api/usage")
+def usage():
+    """Return current usage for the calling IP. Does NOT count as a use."""
+    ip = get_client_ip()
+    info = get_usage(ip)
+    resp = jsonify(info)
+    resp.headers["X-Usage-Limit"] = str(info["limit"])
+    resp.headers["X-Usage-Used"] = str(info["used"])
+    resp.headers["X-Usage-Remaining"] = str(info["remaining"])
+    return resp
 
 
 # ---------- Async job endpoints ----------
@@ -68,6 +160,17 @@ def health():
 def transcribe_async():
     """Kick off async transcription. Returns job_id immediately."""
     cleanup_jobs()
+
+    # Usage limit: free tier caps daily transcriptions per IP.
+    ip = get_client_ip()
+    allowed, usage = check_and_increment_usage(ip)
+    if not allowed:
+        return jsonify({
+            "error": f"Daily limit reached ({DAILY_LIMIT} transcriptions per day). Resets at UTC midnight.",
+            "code": "daily_limit",
+            "usage": usage,
+        }), 429
+
     job_id = str(uuid.uuid4())[:8]
     JOBS[job_id] = {
         "status": "processing",
@@ -116,6 +219,7 @@ def transcribe_async():
         "status": "processing",
         "status_url": f"/api/jobs/{job_id}",
         "poll_interval_ms": 2000,
+        "usage": usage,
     })
 
 

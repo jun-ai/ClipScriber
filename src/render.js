@@ -99,6 +99,7 @@ function renderTool() {
           class="gradient-bg px-8 py-4 rounded-xl font-semibold text-white hover:opacity-90 transition disabled:opacity-50 whitespace-nowrap">Transcribe</button>
       </div>
       <p class="text-xs text-gray-500 mt-3">Supports: TikTok · Instagram Reels · YouTube · X/Twitter · Reddit</p>
+      <p id="usageIndicator" class="text-xs text-gray-500 mt-1"></p>
     </div>
     <div id="modeUpload" class="hidden">
       <label for="fileInput" class="block bg-brand-900 border-2 border-dashed border-brand-700 hover:border-brand-500 rounded-xl p-10 text-center cursor-pointer transition">
@@ -321,6 +322,29 @@ function renderScripts() {
     const API_BASE = 'https://api.clipscriber.com';
     let selectedFile = null;
 
+    // Fetch and render the free-tier usage indicator. Read-only — never increments.
+    async function refreshUsage() {
+      const el = document.getElementById('usageIndicator');
+      if (!el) return;
+      try {
+        const res = await fetch(API_BASE + '/api/usage', { cache: 'no-store' });
+        if (!res.ok) { el.textContent = ''; return; }
+        const u = await res.json();
+        if (u.remaining > 0) {
+          el.textContent = 'Free tier: ' + u.remaining + '/' + u.limit + ' transcriptions remaining today';
+          el.className = 'text-xs text-gray-500 mt-1';
+        } else {
+          el.textContent = 'Daily limit reached (' + u.used + '/' + u.limit + '). Resets at ' + new Date(u.reset_at).toUTCString() + '.';
+          el.className = 'text-xs text-amber-400 mt-1';
+        }
+        // Auto-disable buttons if no quota left
+        const noQuota = u.remaining <= 0;
+        const btns = ['transcribeBtn', 'uploadBtn'];
+        btns.forEach(id => { const b = document.getElementById(id); if (b) b.disabled = noQuota; });
+      } catch (e) { /* silent */ el.textContent = ''; }
+    }
+    refreshUsage();
+
     function switchMode(mode) {
       const tabUrl = document.getElementById('tabUrl');
       const tabUpload = document.getElementById('tabUpload');
@@ -422,6 +446,7 @@ function renderScripts() {
         });
         const kickData = await kickRes.json();
         if (!kickRes.ok) throw new Error(kickData.error || 'Failed to start');
+        refreshUsage();
         showLoading('Downloading and transcribing... (this can take 1-3 min)');
         const result = await pollJob(kickData.job_id);
         result._jobId = kickData.job_id;
@@ -447,6 +472,7 @@ function renderScripts() {
         });
         const kickData = await kickRes.json();
         if (!kickRes.ok) throw new Error(kickData.error || 'Failed to start');
+        refreshUsage();
         showLoading('Transcribing... (this can take 1-3 min)');
         const result = await pollJob(kickData.job_id);
         result._jobId = kickData.job_id;
