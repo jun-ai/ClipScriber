@@ -32,16 +32,40 @@ FLASK_SECRET_KEY = (
 SESSION_TTL = 30 * 24 * 3600  # 30 days
 COOKIE_NAME = "cs_session"
 
-# When DEV_AUTH is set to a truthy value (1/true/yes/on),
-# /api/auth/dev-login?google_id=X&email=Y creates a session
-# without going through Google. Useful for local testing without OAuth setup.
-# In production leave this unset.
-DEV_AUTH_ENABLED = os.getenv("DEV_AUTH", "").strip().lower() in ("1", "true", "yes", "on")
-
 # Google OAuth endpoints
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo"
+
+
+# ---------- Cookie domain helper ----------
+
+def _cookie_domain() -> str | None:
+    """Return the parent-domain for session cookies, or None for exact-host.
+
+    For local dev (localhost/127.0.0.1, or malformed SITE_URL), returns None
+    so curl/localhost browsers accept the cookie.
+    """
+    site_url = os.getenv("SITE_URL", "https://clipscriber.com").rstrip("/")
+    if "localhost" in site_url or "127.0.0.1" in site_url:
+        return None
+    parts = site_url.split("//", 1)
+    if len(parts) < 2 or "." not in parts[1]:
+        return None
+    return "." + parts[1]
+
+
+def _is_local() -> bool:
+    return _cookie_domain() is None
+
+
+# DEV_AUTH dev-only Google bypass. Refused unless BOTH:
+#   1. DEV_AUTH env var is truthy (1/true/yes/on)
+#   2. SITE_URL is localhost — production is refused even if env leaks
+DEV_AUTH_ENABLED = (
+    os.getenv("DEV_AUTH", "").strip().lower() in ("1", "true", "yes", "on")
+    and _is_local()
+)
 
 
 # ---------- Session token (signed cookie) ----------
@@ -95,7 +119,7 @@ def current_user_required():
     return user, None
 
 
-# ---------- Google OAuth ----------
+# ---------- Google OAuth helpers ----------
 
 def _redirect_uri() -> str:
     """Where Google sends the user back. Must match an authorized redirect URI in
@@ -175,15 +199,13 @@ def callback():
     if not google_id:
         return jsonify({"error": "Google profile missing id/sub"}), 502
 
-    user = db.upsert_user(
+    db.upsert_user(
         google_id=google_id,
         email=profile.get("email", ""),
         name=profile.get("name"),
         picture=profile.get("picture"),
     )
 
-    # Set session cookie. Production: domain=.clipscriber.com (shared with
-    # Worker frontend). Local dev: no domain (cookie is host-specific).
     site_url = os.getenv("SITE_URL", "https://clipscriber.com").rstrip("/")
     resp = make_response(redirect(site_url + "/?auth=success"))
     resp.set_cookie(
@@ -197,25 +219,6 @@ def callback():
         samesite="Lax",
     )
     return resp
-
-
-def _cookie_domain() -> str | None:
-    """Return the parent-domain for session cookies, or None for exact-host.
-
-    For local dev (localhost/127.0.0.1, or malformed SITE_URL), returns None
-    so curl/localhost browsers accept the cookie.
-    """
-    site_url = os.getenv("SITE_URL", "https://clipscriber.com").rstrip("/")
-    if "localhost" in site_url or "127.0.0.1" in site_url:
-        return None
-    parts = site_url.split("//", 1)
-    if len(parts) < 2 or "." not in parts[1]:
-        return None
-    return "." + parts[1]
-
-
-def _is_local() -> bool:
-    return _cookie_domain() is None
 
 
 def me():
@@ -241,7 +244,7 @@ def logout():
 
 
 def dev_login():
-    """DEV_AUTH=1 only. Create a session for an arbitrary google_id without Google.
+    """DEV_AUTH + localhost only. Create a session without going through Google.
     Usage: GET /api/auth/dev-login?google_id=test123&email=t@e.com&name=Test"""
     if not DEV_AUTH_ENABLED:
         return jsonify({"error": "DEV_AUTH not enabled"}), 404
