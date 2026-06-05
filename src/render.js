@@ -74,9 +74,39 @@ function renderHeader() {
   <nav class="border-b border-brand-800/50 backdrop-blur-sm bg-brand-950/80 sticky top-0 z-50">
     <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
       <a href="/" class="text-xl font-bold tracking-tight"><span class="gradient-text">ClipScriber</span></a>
-      <div class="flex items-center gap-6 text-sm text-gray-400">
-        <a href="/pricing" class="hover:text-white transition">Pricing</a>
-        <a href="#tool" class="gradient-bg text-white px-4 py-2 rounded-lg font-medium hover:opacity-90 transition">Try Free</a>
+      <div class="flex items-center gap-4 text-sm text-gray-400">
+        <a href="/pricing" class="hover:text-white transition hidden sm:inline">Pricing</a>
+        <div id="userArea">
+          <a href="/api/auth/login" id="signInBtn"
+             class="text-gray-300 hover:text-white transition flex items-center gap-2">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/>
+              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+            </svg>
+            <span>Sign in</span>
+          </a>
+          <div id="userMenu" class="hidden relative">
+            <button id="userMenuBtn" class="flex items-center gap-2 text-gray-300 hover:text-white transition">
+              <img id="userAvatar" src="" alt="" referrerpolicy="no-referrer"
+                   class="w-7 h-7 rounded-full border border-brand-700 object-cover"
+                   onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex'">
+              <span id="userAvatarFallback" class="w-7 h-7 rounded-full bg-brand-700 items-center justify-center text-xs font-semibold" style="display:none">?</span>
+              <span id="userTier" class="hidden text-xs px-2 py-0.5 rounded-full bg-brand-800 text-brand-200">Free</span>
+              <svg viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 111.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+            </button>
+            <div id="userMenuDropdown" class="hidden absolute right-0 top-full mt-2 bg-brand-900 border border-brand-700 rounded-xl shadow-2xl py-2 min-w-[200px] z-50">
+              <div class="px-4 py-2 border-b border-brand-800">
+                <div id="menuName" class="text-sm font-semibold text-white truncate"></div>
+                <div id="menuEmail" class="text-xs text-gray-500 truncate"></div>
+              </div>
+              <a href="/pricing" class="block px-4 py-2 text-sm text-gray-300 hover:bg-brand-800 hover:text-white transition">Upgrade plan</a>
+              <button onclick="signOut()" class="w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-brand-800 hover:text-white transition">Sign out</button>
+            </div>
+          </div>
+        </div>
+        <a href="#tool" class="gradient-bg text-white px-4 py-2 rounded-lg font-medium hover:opacity-90 transition hidden sm:inline-block">Try Free</a>
       </div>
     </div>
   </nav>
@@ -189,7 +219,7 @@ function renderPricing() {
         <h3 class="text-2xl font-bold mb-2">Free</h3>
         <div class="text-4xl font-extrabold mb-6">$0<span class="text-base font-normal text-gray-400">/forever</span></div>
         <ul class="space-y-3 text-gray-300 mb-8">
-          <li>✅ 10 transcriptions per day</li>
+          <li>✅ 2 transcriptions per day</li>
           <li>✅ Up to 30 min per video</li>
           <li>✅ 100+ languages</li>
           <li>✅ Copy to clipboard</li>
@@ -207,7 +237,7 @@ function renderPricing() {
           <li>✅ Priority speed (5x faster)</li>
           <li>✅ No ads, ever</li>
         </ul>
-        <a href="/" class="block text-center gradient-bg px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition">Start Pro Trial</a>
+        <button onclick="buyPlan('pro')" class="block w-full text-center gradient-bg px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition">Buy with PayPal</button>
       </div>
       <div class="bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
         <h3 class="text-2xl font-bold mb-2">Team</h3>
@@ -219,9 +249,10 @@ function renderPricing() {
           <li>✅ API access (10K calls/mo)</li>
           <li>✅ Priority support</li>
         </ul>
-        <a href="/" class="block text-center bg-brand-800 hover:bg-brand-700 px-6 py-3 rounded-lg font-semibold transition">Contact Sales</a>
+        <button onclick="buyPlan('team')" class="block w-full text-center bg-brand-800 hover:bg-brand-700 px-6 py-3 rounded-lg font-semibold transition">Buy with PayPal</button>
       </div>
     </div>
+    <p class="text-center text-gray-500 text-sm mt-8">Sign in with Google to purchase. Cancel anytime. No subscriptions — one-time monthly payment.</p>
   </section>
   `;
 }
@@ -235,7 +266,7 @@ function renderFAQ(page) {
       { q: 'How long does it take to transcribe a TikTok?', a: 'Most TikTok videos (15-60 seconds) are transcribed in under 10 seconds. Longer videos take proportionally longer.' },
     ],
     '/tiktok-to-text': [
-      { q: 'Is this TikTok to text converter really free?', a: 'Yes! We offer 10 free transcriptions per day, no sign-up required. For unlimited use, our Pro plan is $8/month.' },
+      { q: 'Is this TikTok to text converter really free?', a: 'Yes! We offer 2 free transcriptions per day, no sign-up required. For unlimited use, our Pro plan is $8/month.' },
       { q: 'Do you save the videos I upload?', a: 'No. Videos are processed instantly and never stored on our servers. We value your privacy.' },
       { q: 'Can I use the text commercially?', a: 'Yes, the text you generate is yours to use however you like, including commercially.' },
     ],
@@ -321,27 +352,186 @@ function renderScripts() {
   <script>
     const API_BASE = 'https://api.clipscriber.com';
     let selectedFile = null;
+    let currentUser = null;  // null when signed out; {google_id, email, name, picture, tier} when signed in
+
+    // ---------- Auth state ----------
+    async function checkAuth() {
+      try {
+        const res = await fetch(API_BASE + '/api/auth/me', { credentials: 'include', cache: 'no-store' });
+        if (!res.ok) { currentUser = null; renderUser(); return; }
+        const data = await res.json();
+        currentUser = data.user;
+        renderUser();
+      } catch (e) { currentUser = null; renderUser(); }
+    }
+
+    function renderUser() {
+      const signInBtn = document.getElementById('signInBtn');
+      const userMenu = document.getElementById('userMenu');
+      if (!signInBtn || !userMenu) return;
+      if (currentUser) {
+        signInBtn.classList.add('hidden');
+        userMenu.classList.remove('hidden');
+        const avatar = document.getElementById('userAvatar');
+        const fallback = document.getElementById('userAvatarFallback');
+        if (currentUser.picture) {
+          avatar.src = currentUser.picture;
+          avatar.style.display = '';
+          if (fallback) fallback.style.display = 'none';
+        } else if (fallback) {
+          avatar.style.display = 'none';
+          fallback.style.display = 'inline-flex';
+          fallback.textContent = (currentUser.name || currentUser.email || '?')[0].toUpperCase();
+        }
+        const tierEl = document.getElementById('userTier');
+        if (tierEl) {
+          const tier = currentUser.tier || 'free';
+          tierEl.textContent = tier === 'free' ? 'Free' : (tier === 'pro' ? '⚡ Pro' : '🚀 Team');
+          tierEl.className = 'text-xs px-2 py-0.5 rounded-full ' +
+            (tier === 'pro' ? 'bg-yellow-500/20 text-yellow-200 border border-yellow-500/30' :
+             tier === 'team' ? 'bg-purple-500/20 text-purple-200 border border-purple-500/30' :
+             'bg-brand-800 text-brand-200');
+        }
+        const menuName = document.getElementById('menuName');
+        const menuEmail = document.getElementById('menuEmail');
+        if (menuName) menuName.textContent = currentUser.name || 'User';
+        if (menuEmail) menuEmail.textContent = currentUser.email || '';
+      } else {
+        signInBtn.classList.remove('hidden');
+        userMenu.classList.add('hidden');
+      }
+    }
+
+    async function signOut() {
+      try {
+        await fetch(API_BASE + '/api/auth/logout', { method: 'POST', credentials: 'include' });
+      } catch (e) { /* ignore */ }
+      currentUser = null;
+      renderUser();
+      refreshUsage();
+      // Close any open dropdown
+      const dd = document.getElementById('userMenuDropdown');
+      if (dd) dd.classList.add('hidden');
+    }
+
+    // User menu dropdown toggle (delegated)
+    document.addEventListener('click', function(ev) {
+      const btn = document.getElementById('userMenuBtn');
+      const dd = document.getElementById('userMenuDropdown');
+      if (!btn || !dd) return;
+      if (btn.contains(ev.target)) {
+        dd.classList.toggle('hidden');
+      } else if (!dd.contains(ev.target)) {
+        dd.classList.add('hidden');
+      }
+    });
+
+    checkAuth();
+
+    // ---------- PayPal flow ----------
+    async function buyPlan(planId) {
+      if (!currentUser) {
+        // Redirect to Google login first; PayPal will require auth on return
+        window.location.href = API_BASE + '/api/auth/login';
+        return;
+      }
+      try {
+        const res = await fetch(API_BASE + '/api/paypal/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ planId: planId }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || 'Failed to start checkout');
+          return;
+        }
+        if (data.approveUrl) {
+          window.location.href = data.approveUrl;
+        } else {
+          alert('No approval URL returned');
+        }
+      } catch (e) {
+        alert('Network error: ' + e.message);
+      }
+    }
+
+    // ---------- Return URL handlers ----------
+    (function() {
+      const params = new URLSearchParams(window.location.search);
+      const authFlag = params.get('auth');
+      const paypalFlag = params.get('paypal');
+      const token = params.get('token');  // PayPal order id
+
+      if (authFlag === 'success') {
+        // Just signed in via Google — refresh user state
+        checkAuth();
+        // Clean URL
+        const url = new URL(window.location.href);
+        url.searchParams.delete('auth');
+        window.history.replaceState({}, '', url.pathname + (url.search ? '?' + url.searchParams.toString() : ''));
+      }
+
+      if (paypalFlag === 'success' && token) {
+        (async function() {
+          try {
+            const res = await fetch(API_BASE + '/api/paypal/capture-order', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify({ orderId: token }),
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+              // Refresh user state to pick up new tier
+              await checkAuth();
+              refreshUsage();
+              alert('🎉 Payment successful! You are now on the ' + (data.tier === 'pro' ? '⚡ Pro' : '🚀 Team') + ' plan.');
+            } else {
+              alert('Payment verification failed: ' + (data.error || 'Unknown error'));
+            }
+          } catch (e) {
+            alert('Payment verification error: ' + e.message);
+          }
+          const url = new URL(window.location.href);
+          url.searchParams.delete('paypal');
+          url.searchParams.delete('token');
+          window.history.replaceState({}, '', url.pathname + (url.search ? '?' + url.searchParams.toString() : ''));
+        })();
+      } else if (paypalFlag === 'cancel') {
+        alert('Payment was cancelled.');
+        const url = new URL(window.location.href);
+        url.searchParams.delete('paypal');
+        url.searchParams.delete('token');
+        window.history.replaceState({}, '', url.pathname + (url.search ? '?' + url.searchParams.toString() : ''));
+      }
+    })();
 
     // Fetch and render the free-tier usage indicator. Read-only — never increments.
     async function refreshUsage() {
       const el = document.getElementById('usageIndicator');
       if (!el) return;
       try {
-        const res = await fetch(API_BASE + '/api/usage', { cache: 'no-store' });
+        const res = await fetch(API_BASE + '/api/usage', { credentials: 'include', cache: 'no-store' });
         if (!res.ok) { el.textContent = ''; return; }
         const u = await res.json();
-        if (u.remaining > 0) {
-          el.textContent = 'Free tier: ' + u.remaining + '/' + u.limit + ' transcriptions remaining today';
+        if (u.tier === 'pro' || u.tier === 'team') {
+          el.textContent = (u.tier === 'pro' ? '⚡ Pro' : '🚀 Team') + ' — unlimited transcriptions';
+          el.className = 'text-xs text-yellow-300 mt-1';
+          return;
+        }
+        if (typeof u.remaining === 'number' && u.remaining > 0) {
+          el.textContent = 'Free tier: ' + u.remaining + '/' + u.limit + ' transcriptions remaining today. <a href="/pricing" class="underline hover:text-white">Upgrade to Pro</a>';
           el.className = 'text-xs text-gray-500 mt-1';
         } else {
-          el.textContent = 'Daily limit reached (' + u.used + '/' + u.limit + '). Resets at ' + new Date(u.reset_at).toUTCString() + '.';
+          el.textContent = 'Daily limit reached. <a href="/pricing" class="underline hover:text-white">Upgrade to Pro</a> for unlimited.';
           el.className = 'text-xs text-amber-400 mt-1';
         }
-        // Auto-disable buttons if no quota left
-        const noQuota = u.remaining <= 0;
+        const noQuota = typeof u.remaining === 'number' && u.remaining <= 0;
         const btns = ['transcribeBtn', 'uploadBtn'];
         btns.forEach(id => { const b = document.getElementById(id); if (b) b.disabled = noQuota; });
-      } catch (e) { /* silent */ el.textContent = ''; }
+      } catch (e) { el.textContent = ''; }
     }
     refreshUsage();
 
