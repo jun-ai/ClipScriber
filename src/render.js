@@ -392,9 +392,9 @@ function renderPricing() {
           <li>✅ Priority speed (5x faster)</li>
           <li>✅ No ads, ever</li>
         </ul>
-        <div class="space-y-2">
-          <button onclick="buyPlan('pro', 'paypal')" class="block w-full text-center gradient-bg px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition">PayPal</button>
-          <button onclick="buyPlan('pro', 'creem')" class="block w-full text-center bg-emerald-600 hover:bg-emerald-500 px-6 py-3 rounded-lg font-semibold transition">Creem</button>
+        <div class="space-y-2" data-pricing-buttons>
+          <button data-provider="paypal" onclick="buyPlan('pro', 'paypal')" class="provider-btn block w-full text-center gradient-bg px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition">PayPal</button>
+          <button data-provider="creem" onclick="buyPlan('pro', 'creem')" class="provider-btn block w-full text-center bg-emerald-600 hover:bg-emerald-500 px-6 py-3 rounded-lg font-semibold transition">Creem</button>
         </div>
       </div>
       <div class="fade-in lift-card bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
@@ -407,9 +407,9 @@ function renderPricing() {
           <li>✅ API access (10K calls/mo)</li>
           <li>✅ Priority support</li>
         </ul>
-        <div class="space-y-2">
-          <button onclick="buyPlan('team', 'paypal')" class="block w-full text-center bg-brand-800 hover:bg-brand-700 px-6 py-3 rounded-lg font-semibold transition">PayPal</button>
-          <button onclick="buyPlan('team', 'creem')" class="block w-full text-center bg-emerald-600 hover:bg-emerald-500 px-6 py-3 rounded-lg font-semibold transition">Creem</button>
+        <div class="space-y-2" data-pricing-buttons>
+          <button data-provider="paypal" onclick="buyPlan('team', 'paypal')" class="provider-btn block w-full text-center bg-brand-800 hover:bg-brand-700 px-6 py-3 rounded-lg font-semibold transition">PayPal</button>
+          <button data-provider="creem" onclick="buyPlan('team', 'creem')" class="provider-btn block w-full text-center bg-emerald-600 hover:bg-emerald-500 px-6 py-3 rounded-lg font-semibold transition">Creem</button>
         </div>
       </div>
     </div>
@@ -632,6 +632,46 @@ function renderScripts() {
     });
 
     checkAuth();
+
+    // ---------- Hide payment buttons for unconfigured providers ----------
+    // The pricing page renders 4 buttons (PayPal + Creem × Pro/Team). For
+    // each provider, hit /api/health and hide that provider's buttons if not
+    // configured. If only one is configured, promote it to the primary
+    // gradient style. If neither, show a "coming soon" message.
+    (function applyProviderVisibility() {
+      const containers = document.querySelectorAll('[data-pricing-buttons]');
+      if (!containers.length) return;
+      fetch(API_BASE + '/health', { cache: 'no-store' })
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(h) {
+          if (!h) return;  // health endpoint unreachable — leave both visible
+          const paypalOn = !!h.paypal_configured;
+          const creemOn  = !!h.creem_configured;
+          const anyOn = paypalOn || creemOn;
+          const onlyOne = paypalOn ^ creemOn;  // exactly one
+          containers.forEach(function(box) {
+            // hide unconfigured provider buttons
+            box.querySelectorAll('[data-provider]').forEach(function(btn) {
+              const prov = btn.getAttribute('data-provider');
+              if (prov === 'paypal' && !paypalOn) btn.style.display = 'none';
+              if (prov === 'creem'  && !creemOn)  btn.style.display = 'none';
+            });
+            // if only one provider is configured, promote it to gradient primary
+            if (onlyOne) {
+              const survivor = box.querySelector('[data-provider]:not([style*="display: none"])');
+              if (survivor) {
+                survivor.classList.remove('bg-emerald-600', 'hover:bg-emerald-500', 'bg-brand-800', 'hover:bg-brand-700');
+                survivor.classList.add('gradient-bg', 'hover:opacity-90');
+              }
+            }
+            // if zero configured, replace the whole button area with a notice
+            if (!anyOn) {
+              box.innerHTML = '<p class="text-center text-gray-500 text-sm">Payment is being set up. Check back soon.</p>';
+            }
+          });
+        })
+        .catch(function() { /* network blip — keep default rendering */ });
+    })();
 
     // ---------- PayPal / Creem flow ----------
     async function buyPlan(planId, provider) {
