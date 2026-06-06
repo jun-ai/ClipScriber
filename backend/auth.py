@@ -184,15 +184,21 @@ def callback():
             "grant_type": "authorization_code",
         })
     except Exception as e:
+        import logging
+        logging.getLogger("clipscriber").exception("OAuth token exchange failed")
         return jsonify({"error": f"Token exchange failed: {e}"}), 502
 
     access_token = token_data.get("access_token")
     if not access_token:
+        import logging
+        logging.getLogger("clipscriber").error("No access_token in response: %s", token_data)
         return jsonify({"error": "No access_token in response", "detail": token_data}), 502
 
     try:
         profile = _get_json(GOOGLE_USERINFO_URL, access_token)
     except Exception as e:
+        import logging
+        logging.getLogger("clipscriber").exception("OAuth userinfo fetch failed")
         return jsonify({"error": f"Userinfo fetch failed: {e}"}), 502
 
     google_id = profile.get("id") or profile.get("sub")

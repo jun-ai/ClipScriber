@@ -44,11 +44,13 @@ def _init_schema(c):
     CREATE TABLE IF NOT EXISTS orders (
         id              INTEGER PRIMARY KEY AUTOINCREMENT,
         user_google_id  TEXT NOT NULL,
-        paypal_order_id TEXT UNIQUE NOT NULL,
-        plan_id         TEXT NOT NULL,           -- pro / team
-        amount          TEXT NOT NULL,           -- "8.00" / "20.00"
+        paypal_order_id TEXT UNIQUE,                 -- nullable since Creem support added
+        creem_checkout_id TEXT,                      -- nullable; unique via idx_orders_creem_id
+        plan_id         TEXT NOT NULL,               -- pro / team
+        amount          TEXT NOT NULL,               -- "8.00" / "20.00"
         currency        TEXT NOT NULL DEFAULT 'USD',
         status          TEXT NOT NULL DEFAULT 'pending',  -- pending / completed / failed
+        provider        TEXT NOT NULL DEFAULT 'paypal',   -- paypal / creem
         created_at      TEXT NOT NULL DEFAULT (datetime('now')),
         captured_at     TEXT,
         FOREIGN KEY (user_google_id) REFERENCES users(google_id)
@@ -56,6 +58,17 @@ def _init_schema(c):
 
     CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_google_id);
     """)
+    # Idempotent migrations for existing DBs created before Creem support.
+    # SQLite can't ADD CONSTRAINT, so columns must already be nullable in
+    # the new schema.  ALTER TABLE ADD COLUMN fills in defaults for old rows.
+    cols = {row[1] for row in c.execute("PRAGMA table_info(orders)").fetchall()}
+    if "provider" not in cols:
+        c.execute("ALTER TABLE orders ADD COLUMN provider TEXT NOT NULL DEFAULT 'paypal'")
+    if "creem_checkout_id" not in cols:
+        c.execute("ALTER TABLE orders ADD COLUMN creem_checkout_id TEXT")
+    # Unique index for Creem lookups.  Multiple NULLs are fine in SQLite,
+    # so old PayPal rows (which have NULL here) won't collide.
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_creem_id ON orders(creem_checkout_id)")
 
 
 # ---------- Users ----------
@@ -136,12 +149,54 @@ def mark_order_completed(paypal_order_id: str):
 def list_user_orders(google_id: str, limit: int = 20) -> list[dict]:
     c = conn()
     rows = c.execute(
-        "SELECT paypal_order_id, plan_id, amount, currency, status, created_at, captured_at "
+        "SELECT provider, paypal_order_id, creem_checkout_id, plan_id, amount, currency, status, created_at, captured_at "
         "FROM orders WHERE user_google_id = ? ORDER BY id DESC LIMIT ?",
         (google_id, limit),
     ).fetchall()
     return [
-        {"paypal_order_id": r[0], "plan_id": r[1], "amount": r[2], "currency": r[3],
-         "status": r[4], "created_at": r[5], "captured_at": r[6]}
+        {
+            "provider": r[0],
+            "order_id": r[1] or r[2],  # whichever is non-null
+            "plan_id": r[3], "amount": r[4], "currency": r[5],
+            "status": r[6], "created_at": r[7], "captured_at": r[8],
+        }
         for r in rows
     ]
+
+
+# ---------- Creem orders ----------
+
+def create_creem_order(user_google_id: str, creem_checkout_id: str, plan_id: str, amount: str) -> int:
+    """Create a pending Creem order. The webhook will mark it completed on payment."""
+    c = conn()
+    cur = c.execute(
+        "INSERT INTO orders (user_google_id, creem_checkout_id, plan_id, amount, provider) "
+        "VALUES (?, ?, ?, ?, 'creem')",
+        (user_google_id, creem_checkout_id, plan_id, amount),
+    )
+    return cur.lastrowid
+
+
+def get_order_by_creem_id(creem_checkout_id: str) -> dict | None:
+    c = conn()
+    row = c.execute(
+        "SELECT id, user_google_id, creem_checkout_id, plan_id, amount, currency, status, created_at, captured_at "
+        "FROM orders WHERE creem_checkout_id = ?",
+        (creem_checkout_id,),
+    ).fetchone()
+    if not row:
+        return None
+    return {
+        "id": row[0], "user_google_id": row[1], "creem_checkout_id": row[2],
+        "plan_id": row[3], "amount": row[4], "currency": row[5], "status": row[6],
+        "created_at": row[7], "captured_at": row[8],
+    }
+
+
+def mark_creem_order_completed(creem_checkout_id: str):
+    c = conn()
+    c.execute(
+        "UPDATE orders SET status = 'completed', captured_at = datetime('now') "
+        "WHERE creem_checkout_id = ? AND status != 'completed'",
+        (creem_checkout_id,),
+    )

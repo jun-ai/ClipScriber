@@ -5,8 +5,106 @@ const SITE = 'https://clipscriber.com';
 
 // Build the shared CSS + scripts
 const SHARED_CSS = `
-  .gradient-text { background: linear-gradient(135deg, #2563eb, #7c3aed); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-  .gradient-bg { background: linear-gradient(135deg, #2563eb, #7c3aed); }
+  :root {
+    --bg: #0d1326;
+    --surface: #141b35;
+    --surface-elevated: #1e2649;
+    --text: #f0f3ff;
+    --text-muted: #a0aac8;
+    --primary: #4a94f8;
+    --accent: #a78bfa;
+    --border: rgba(255,255,255,0.08);
+    --radius: 12px;
+    --radius-lg: 20px;
+    --shadow-glow: 0 0 32px rgba(74, 148, 248, 0.15);
+  }
+
+  body {
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    background-color: #0d1326;
+    /* Mesh gradient: 3 soft radial blobs for depth (taste-frontend rule 2) */
+    background-image:
+      radial-gradient(at 12% 18%, rgba(74, 148, 248, 0.14) 0px, transparent 50%),
+      radial-gradient(at 88% 12%, rgba(167, 139, 250, 0.10) 0px, transparent 50%),
+      radial-gradient(at 50% 95%, rgba(74, 148, 248, 0.08) 0px, transparent 60%);
+    background-attachment: fixed;
+  }
+  body::before {
+    /* Subtle SVG noise overlay (taste-frontend rule 5 — texture). pointer-events: none so it never blocks clicks; z-index 50 keeps it above content but below sticky header (z-50+1) */
+    content: '';
+    position: fixed; inset: 0; pointer-events: none; z-index: 1;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.06 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+    opacity: 0.5;
+    mix-blend-mode: overlay;
+  }
+  /* Make sure main content sits above the noise overlay */
+  main, nav, footer, #tool, section { position: relative; z-index: 2; }
+  h1, h2, h3, .display {
+    /* Custom display font (ui-ux-pro-max rule 3 — type pair) */
+    font-family: 'Inter Tight', 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  h1 { letter-spacing: -0.035em; }
+
+  .gradient-text { background: linear-gradient(135deg, #4a94f8, #a78bfa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .gradient-bg { background: linear-gradient(135deg, #4a94f8, #a78bfa); }
+
+  /* Feature / pricing card hover (taste-frontend rule 3) */
+  .lift-card {
+    transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+  }
+  .lift-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(74, 148, 248, 0.35) !important;
+    box-shadow: var(--shadow-glow);
+  }
+
+  /* Scroll-triggered fade-in (taste-frontend rule 6) */
+  .fade-in { opacity: 0; transform: translateY(10px); transition: opacity 600ms ease, transform 600ms ease; }
+  .fade-in.visible { opacity: 1; transform: translateY(0); }
+
+  /* Visible focus rings on dark bg (impeccable rule 1 — a11y) */
+  *:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  button:focus-visible, a:focus-visible { outline-offset: 3px; }
+
+  /* Brand selection color (taste-frontend rule 5 — small detail) */
+  ::selection { background: var(--primary); color: #0d1326; }
+
+  /* Toast (replaces alert() — impeccable rule 6) */
+  .toast {
+    position: fixed; left: 50%; bottom: 28px;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--surface-elevated);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 12px 20px; border-radius: 12px;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.5);
+    z-index: 100;
+    opacity: 0;
+    transition: opacity 220ms ease, transform 220ms ease;
+    font-size: 14px;
+    max-width: min(420px, 90vw);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.error { border-color: rgba(239, 68, 68, 0.5); }
+  .toast.success { border-color: rgba(34, 197, 94, 0.5); }
+  .toast .toast-icon { flex: 0 0 18px; width: 18px; height: 18px; }
+
+  /* Respect reduced motion (impeccable rule 1 — a11y) */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+    .fade-in { opacity: 1; transform: none; }
+    .lift-card:hover { transform: none; }
+  }
 `;
 
 // Shared head (Tailwind, meta tags, favicon, etc.)
@@ -19,6 +117,15 @@ function renderHead(page) {
   <title>${page.title}</title>
   <meta name="description" content="${page.description}">
   <link rel="canonical" href="${SITE}${currentPath()}">
+
+  <!-- Favicon (impeccable rule 1 — branding) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'><stop offset='0%25' stop-color='%234a94f8'/><stop offset='100%25' stop-color='%23a78bfa'/></linearGradient></defs><rect width='32' height='32' rx='8' fill='url(%23g)'/><path d='M12 10v12M12 16h8M20 10v12' stroke='white' stroke-width='2.5' stroke-linecap='round'/></svg>">
+  <link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><defs><linearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'><stop offset='0%25' stop-color='%234a94f8'/><stop offset='100%25' stop-color='%23a78bfa'/></linearGradient></defs><rect width='180' height='180' rx='40' fill='url(%23g)'/><path d='M65 55v70M65 90h50M115 55v70' stroke='white' stroke-width='14' stroke-linecap='round'/></svg>">
+
+  <!-- Fonts (ui-ux-pro-max rule 3 — type pair) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
   <!-- Open Graph -->
   <meta property="og:title" content="${page.title}">
@@ -60,7 +167,7 @@ function renderHead(page) {
   </script>
   <style>${SHARED_CSS}</style>
 </head>
-<body class="bg-brand-950 text-white min-h-screen font-sans antialiased">
+<body class="text-white min-h-screen antialiased">
 `;
 }
 
@@ -77,7 +184,7 @@ function renderHeader() {
       <div class="flex items-center gap-4 text-sm text-gray-400">
         <a href="/pricing" class="hover:text-white transition hidden sm:inline">Pricing</a>
         <div id="userArea">
-          <a href="/api/auth/login" id="signInBtn"
+          <a href="https://api.clipscriber.com/api/auth/login" id="signInBtn"
              class="text-gray-300 hover:text-white transition flex items-center gap-2">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/>
@@ -115,8 +222,34 @@ function renderHeader() {
 
 // Input tool box (URL paste / file upload)
 function renderTool() {
+  // Platform logo SVGs (inline, no external deps)
+  const PLATFORM_ICONS = {
+    tiktok:    '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5.8 20.1a6.34 6.34 0 0 0 10.86-4.43V8.83a8.16 8.16 0 0 0 4.77 1.52V6.93a4.85 4.85 0 0 1-1.84-.24Z"/></svg>',
+    instagram: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>',
+    youtube:   '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2C0 8.1 0 12 0 12s0 3.9.5 5.8a3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1c.5-1.9.5-5.8.5-5.8s0-3.9-.5-5.8zM9.6 15.6V8.4l6.2 3.6-6.2 3.6z"/></svg>',
+    x:         '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>',
+    reddit:    '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0zm5.01 4.74a1.41 1.41 0 0 1 1.39 1.42 1.41 1.41 0 0 1-1.39 1.41 1.41 1.41 0 0 1-1.4-1.41 1.41 1.41 0 0 1 1.4-1.42zM12 5.17c2.5 0 4.78 1.04 6.36 2.7.78-.25 1.62-.13 2.27.5.91.91.94 2.4.13 3.36a2.95 2.95 0 0 1-.07 3.55c-1.06 1.5-2.78 2.62-4.74 3.13-1.96.51-4.06.51-6.02 0-1.96-.51-3.68-1.63-4.74-3.13a2.95 2.95 0 0 1-.07-3.55 2.7 2.7 0 0 1 .13-3.36c.65-.63 1.49-.75 2.27-.5A8.74 8.74 0 0 1 12 5.17zm-2.4 6.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zm4.8 0a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zm-5.6 4.5c.6.7 1.7 1.2 3.2 1.2s2.6-.5 3.2-1.2a.4.4 0 1 0-.6-.5c-.5.5-1.3.9-2.6.9s-2.1-.4-2.6-.9a.4.4 0 0 0-.6.5z"/></svg>',
+  };
+  const platformBadges = [
+    { name: 'TikTok',    icon: PLATFORM_ICONS.tiktok },
+    { name: 'Instagram', icon: PLATFORM_ICONS.instagram },
+    { name: 'YouTube',   icon: PLATFORM_ICONS.youtube },
+    { name: 'X',         icon: PLATFORM_ICONS.x },
+    { name: 'Reddit',    icon: PLATFORM_ICONS.reddit },
+  ];
+  const platformRow = `
+    <div class="flex flex-wrap items-center justify-center gap-2 mb-6">
+      ${platformBadges.map(p => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-xs text-gray-300">
+          ${p.icon}<span>${p.name}</span>
+        </span>
+      `).join('')}
+      <span class="text-xs text-gray-500">+ more</span>
+    </div>
+  `;
   return `
   <div id="tool" class="max-w-2xl mx-auto">
+    ${platformRow}
     <div class="flex justify-center gap-2 mb-4">
       <button onclick="switchMode('url')" id="tabUrl" class="px-4 py-2 rounded-lg text-sm font-medium bg-brand-500 text-white transition">Paste Link</button>
       <button onclick="switchMode('upload')" id="tabUpload" class="px-4 py-2 rounded-lg text-sm font-medium bg-brand-900 text-gray-400 hover:text-white border border-brand-700 transition">Upload File</button>
@@ -128,13 +261,18 @@ function renderTool() {
         <button id="transcribeBtn" onclick="transcribeUrl()"
           class="gradient-bg px-8 py-4 rounded-xl font-semibold text-white hover:opacity-90 transition disabled:opacity-50 whitespace-nowrap">Transcribe</button>
       </div>
-      <p class="text-xs text-gray-500 mt-3">Supports: TikTok · Instagram Reels · YouTube · X/Twitter · Reddit</p>
-      <p id="usageIndicator" class="text-xs text-gray-500 mt-1"></p>
+      <p id="usageIndicator" class="text-xs text-gray-500 mt-3"></p>
     </div>
     <div id="modeUpload" class="hidden">
-      <label for="fileInput" class="block bg-brand-900 border-2 border-dashed border-brand-700 hover:border-brand-500 rounded-xl p-10 text-center cursor-pointer transition">
-        <div class="text-4xl mb-3">📁</div>
-        <p class="text-gray-300 font-medium mb-1">Drop video file here or click to browse</p>
+      <label for="fileInput" class="lift-card block bg-brand-900/30 border-2 border-dashed border-brand-700 hover:border-brand-500 rounded-2xl p-10 text-center cursor-pointer transition">
+        <div class="w-14 h-14 mx-auto mb-4 gradient-bg rounded-2xl flex items-center justify-center text-white shadow-lg">
+          <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        <p class="text-gray-200 font-medium mb-1">Drop video file here or click to browse</p>
         <p class="text-xs text-gray-500">MP4, MOV, WEBM, AVI, MKV, MP3, WAV, M4A — max 100MB</p>
         <input id="fileInput" type="file" accept="video/*,audio/*,.mp4,.mov,.webm,.avi,.mkv,.flv,.mp3,.wav,.m4a,.aac,.ogg,.flac" class="hidden" onchange="onFileSelected(event)">
       </label>
@@ -182,8 +320,8 @@ function renderHero(page) {
 function renderFeatures(page) {
   if (!page.features || page.features.length === 0) return '';
   const cards = page.features.map(f => `
-    <div class="bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
-      <div class="w-12 h-12 gradient-bg rounded-xl flex items-center justify-center mb-5 text-xl">${f.icon}</div>
+    <div class="fade-in lift-card bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
+      <div class="w-12 h-12 gradient-bg rounded-xl flex items-center justify-center mb-5 text-xl shadow-lg">${f.icon}</div>
       <h3 class="text-lg font-semibold mb-3">${f.title}</h3>
       <p class="text-gray-400 leading-relaxed">${f.text}</p>
     </div>
@@ -197,15 +335,32 @@ function renderFeatures(page) {
 
 // How it works (only on home + some pages)
 function renderHowItWorks() {
-  return `
-  <section class="max-w-4xl mx-auto px-4 py-16 text-center border-t border-brand-800/50">
-    <h2 class="text-3xl font-bold mb-4">How It Works</h2>
-    <p class="text-gray-400 mb-12">Three steps from video to text.</p>
-    <div class="grid md:grid-cols-3 gap-6">
-      <div><div class="text-4xl mb-4">1️⃣</div><h4 class="font-semibold mb-2">Paste Link</h4><p class="text-gray-400 text-sm">Copy the video URL from TikTok, Instagram, or YouTube</p></div>
-      <div><div class="text-4xl mb-4">2️⃣</div><h4 class="font-semibold mb-2">Click Transcribe</h4><p class="text-gray-400 text-sm">Our AI downloads the audio and processes it instantly</p></div>
-      <div><div class="text-4xl mb-4">3️⃣</div><h4 class="font-semibold mb-2">Get Text</h4><p class="text-gray-400 text-sm">Read, copy, or download your transcription in seconds</p></div>
+  // Lucide-style SVG icons (taste-frontend rule 5 — replace emoji iconography)
+  const ICONS = {
+    paste: '<svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>',
+    wand:  '<svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4V2"/><path d="M15 16v-2"/><path d="M8 9h2"/><path d="M20 9h2"/><path d="M17.8 11.8 19 13"/><path d="M15 9h0"/><path d="M17.8 6.2 19 5"/><path d="m3 21 9-9"/><path d="M12.2 6.2 11 5"/></svg>',
+    doc:   '<svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>',
+  };
+  const steps = [
+    { icon: ICONS.paste, title: 'Paste Link', text: 'Copy the video URL from TikTok, Instagram, or YouTube' },
+    { icon: ICONS.wand,  title: 'Click Transcribe', text: 'Our AI downloads the audio and processes it instantly' },
+    { icon: ICONS.doc,   title: 'Get Text', text: 'Read, copy, or download your transcription in seconds' },
+  ];
+  const cards = steps.map((s, i) => `
+    <div class="fade-in lift-card bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
+      <div class="w-14 h-14 gradient-bg rounded-2xl flex items-center justify-center mb-5 text-white shadow-lg">${s.icon}</div>
+      <div class="text-xs font-mono text-brand-300 mb-2 tracking-widest">STEP 0${i+1}</div>
+      <h4 class="font-semibold text-lg mb-2">${s.title}</h4>
+      <p class="text-gray-400 text-sm leading-relaxed">${s.text}</p>
     </div>
+  `).join('');
+  return `
+  <section class="max-w-6xl mx-auto px-4 py-20 border-t border-brand-800/50">
+    <div class="text-center mb-12">
+      <h2 class="text-3xl md:text-4xl font-bold mb-3">How It Works</h2>
+      <p class="text-gray-400">Three steps from video to text.</p>
+    </div>
+    <div class="grid md:grid-cols-3 gap-6">${cards}</div>
   </section>
   `;
 }
@@ -215,7 +370,7 @@ function renderPricing() {
   return `
   <section class="max-w-6xl mx-auto px-4 py-20">
     <div class="grid md:grid-cols-3 gap-8">
-      <div class="bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
+      <div class="fade-in lift-card bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
         <h3 class="text-2xl font-bold mb-2">Free</h3>
         <div class="text-4xl font-extrabold mb-6">$0<span class="text-base font-normal text-gray-400">/forever</span></div>
         <ul class="space-y-3 text-gray-300 mb-8">
@@ -226,8 +381,8 @@ function renderPricing() {
         </ul>
         <a href="/" class="block text-center bg-brand-800 hover:bg-brand-700 px-6 py-3 rounded-lg font-semibold transition">Get Started</a>
       </div>
-      <div class="bg-brand-900/30 border-2 border-brand-500 rounded-2xl p-8 relative">
-        <div class="absolute -top-3 left-1/2 -translate-x-1/2 gradient-bg text-xs font-bold px-3 py-1 rounded-full">MOST POPULAR</div>
+      <div class="fade-in lift-card bg-brand-900/30 border-2 border-brand-500 rounded-2xl p-8 relative">
+        <div class="absolute -top-3 left-1/2 -translate-x-1/2 gradient-bg text-xs font-bold px-3 py-1 rounded-full shadow-lg">MOST POPULAR</div>
         <h3 class="text-2xl font-bold mb-2">Pro</h3>
         <div class="text-4xl font-extrabold mb-6">$8<span class="text-base font-normal text-gray-400">/month</span></div>
         <ul class="space-y-3 text-gray-300 mb-8">
@@ -237,9 +392,12 @@ function renderPricing() {
           <li>✅ Priority speed (5x faster)</li>
           <li>✅ No ads, ever</li>
         </ul>
-        <button onclick="buyPlan('pro')" class="block w-full text-center gradient-bg px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition">Buy with PayPal</button>
+        <div class="space-y-2">
+          <button onclick="buyPlan('pro', 'paypal')" class="block w-full text-center gradient-bg px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition">PayPal</button>
+          <button onclick="buyPlan('pro', 'creem')" class="block w-full text-center bg-emerald-600 hover:bg-emerald-500 px-6 py-3 rounded-lg font-semibold transition">Creem</button>
+        </div>
       </div>
-      <div class="bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
+      <div class="fade-in lift-card bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
         <h3 class="text-2xl font-bold mb-2">Team</h3>
         <div class="text-4xl font-extrabold mb-6">$20<span class="text-base font-normal text-gray-400">/month</span></div>
         <ul class="space-y-3 text-gray-300 mb-8">
@@ -249,10 +407,13 @@ function renderPricing() {
           <li>✅ API access (10K calls/mo)</li>
           <li>✅ Priority support</li>
         </ul>
-        <button onclick="buyPlan('team')" class="block w-full text-center bg-brand-800 hover:bg-brand-700 px-6 py-3 rounded-lg font-semibold transition">Buy with PayPal</button>
+        <div class="space-y-2">
+          <button onclick="buyPlan('team', 'paypal')" class="block w-full text-center bg-brand-800 hover:bg-brand-700 px-6 py-3 rounded-lg font-semibold transition">PayPal</button>
+          <button onclick="buyPlan('team', 'creem')" class="block w-full text-center bg-emerald-600 hover:bg-emerald-500 px-6 py-3 rounded-lg font-semibold transition">Creem</button>
+        </div>
       </div>
     </div>
-    <p class="text-center text-gray-500 text-sm mt-8">Sign in with Google to purchase. Cancel anytime. No subscriptions — one-time monthly payment.</p>
+    <p class="text-center text-gray-500 text-sm mt-8">Sign in with Google to purchase. Cancel anytime. No subscriptions — one-time monthly payment. PayPal or Creem (card, Google Pay, Alipay).</p>
   </section>
   `;
 }
@@ -351,6 +512,50 @@ function renderScripts() {
   return `
   <script>
     const API_BASE = 'https://api.clipscriber.com';
+
+    // ---------- Toast (replaces alert() — impeccable rule 6) ----------
+    function toast(message, type) {
+      type = type || 'info';
+      const existing = document.getElementById('appToast');
+      if (existing) existing.remove();
+      const el = document.createElement('div');
+      el.id = 'appToast';
+      el.className = 'toast ' + type;
+      const icons = {
+        success: '<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+        error:   '<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+        info:    '<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="#4a94f8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+      };
+      el.innerHTML = (icons[type] || icons.info) + '<span>' + message + '</span>';
+      document.body.appendChild(el);
+      // Force reflow then add show class for transition
+      void el.offsetWidth;
+      el.classList.add('show');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 250); }, 3200);
+    }
+
+    // ---------- Scroll-triggered fade-in (taste-frontend rule 6) ----------
+    (function initFadeIn() {
+      if (!('IntersectionObserver' in window)) {
+        document.querySelectorAll('.fade-in').forEach(el => el.classList.add('visible'));
+        return;
+      }
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach((e, i) => {
+          if (e.isIntersecting) {
+            // Stagger siblings within the same parent
+            const parent = e.target.parentElement;
+            const siblings = parent ? Array.from(parent.querySelectorAll('.fade-in')) : [];
+            const idx = siblings.indexOf(e.target);
+            setTimeout(() => e.target.classList.add('visible'), Math.max(0, idx) * 80);
+            io.unobserve(e.target);
+          }
+        });
+      }, { threshold: 0.15, rootMargin: '0px 0px -40px 0px' });
+      document.querySelectorAll('.fade-in').forEach(el => io.observe(el));
+    })();
+
     let selectedFile = null;
     let currentUser = null;  // null when signed out; {google_id, email, name, picture, tier} when signed in
 
@@ -428,15 +633,22 @@ function renderScripts() {
 
     checkAuth();
 
-    // ---------- PayPal flow ----------
-    async function buyPlan(planId) {
+    // ---------- PayPal / Creem flow ----------
+    async function buyPlan(planId, provider) {
+      provider = provider || 'paypal';
       if (!currentUser) {
-        // Redirect to Google login first; PayPal will require auth on return
+        // Redirect to Google login first; the buy action will be lost, but the
+        // user lands on /pricing and can click again. Good enough for MVP.
         window.location.href = API_BASE + '/api/auth/login';
         return;
       }
+      const endpoint = provider === 'creem'
+        ? '/api/creem/create-checkout'
+        : '/api/paypal/create-order';
+      const urlKey = provider === 'creem' ? 'checkoutUrl' : 'approveUrl';
+      const idKey = provider === 'creem' ? 'checkoutId' : 'orderId';
       try {
-        const res = await fetch(API_BASE + '/api/paypal/create-order', {
+        const res = await fetch(API_BASE + endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
@@ -444,16 +656,16 @@ function renderScripts() {
         });
         const data = await res.json();
         if (!res.ok) {
-          alert(data.error || 'Failed to start checkout');
+          toast(data.error || 'Failed to start checkout', 'error');
           return;
         }
-        if (data.approveUrl) {
-          window.location.href = data.approveUrl;
+        if (data[urlKey]) {
+          window.location.href = data[urlKey];
         } else {
-          alert('No approval URL returned');
+          toast('No checkout URL returned', 'error');
         }
       } catch (e) {
-        alert('Network error: ' + e.message);
+        toast('Network error: ' + e.message, 'error');
       }
     }
 
@@ -462,6 +674,7 @@ function renderScripts() {
       const params = new URLSearchParams(window.location.search);
       const authFlag = params.get('auth');
       const paypalFlag = params.get('paypal');
+      const creemFlag = params.get('creem');
       const token = params.get('token');  // PayPal order id
 
       if (authFlag === 'success') {
@@ -487,12 +700,12 @@ function renderScripts() {
               // Refresh user state to pick up new tier
               await checkAuth();
               refreshUsage();
-              alert('🎉 Payment successful! You are now on the ' + (data.tier === 'pro' ? '⚡ Pro' : '🚀 Team') + ' plan.');
+              toast('🎉 Payment successful! You are now on the ' + (data.tier === 'pro' ? '⚡ Pro' : '🚀 Team') + ' plan.', 'success');
             } else {
-              alert('Payment verification failed: ' + (data.error || 'Unknown error'));
+              toast('Payment verification failed: ' + (data.error || 'Unknown error'), 'error');
             }
           } catch (e) {
-            alert('Payment verification error: ' + e.message);
+            toast('Payment verification error: ' + e.message, 'error');
           }
           const url = new URL(window.location.href);
           url.searchParams.delete('paypal');
@@ -500,10 +713,41 @@ function renderScripts() {
           window.history.replaceState({}, '', url.pathname + (url.search ? '?' + url.searchParams.toString() : ''));
         })();
       } else if (paypalFlag === 'cancel') {
-        alert('Payment was cancelled.');
+        toast('Payment was cancelled.', 'info');
         const url = new URL(window.location.href);
         url.searchParams.delete('paypal');
         url.searchParams.delete('token');
+        window.history.replaceState({}, '', url.pathname + (url.search ? '?' + url.searchParams.toString() : ''));
+      }
+
+      if (creemFlag === 'success') {
+        // Creem webhook is the source of truth — it may have fired before or
+        // after this return URL. Poll /api/auth/me a few times waiting for tier
+        // to upgrade. If still not upgraded after 5s, the user can contact support.
+        (async function() {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('creem');
+          window.history.replaceState({}, '', url.pathname + (url.search ? '?' + url.searchParams.toString() : ''));
+          let upgraded = false;
+          for (let i = 0; i < 8; i++) {
+            await checkAuth();
+            if (currentUser && (currentUser.tier === 'pro' || currentUser.tier === 'team')) {
+              upgraded = true;
+              break;
+            }
+            await new Promise(r => setTimeout(r, 1500));
+          }
+          if (upgraded) {
+            refreshUsage();
+            toast('🎉 Payment successful! You are now on the ' + (currentUser.tier === 'pro' ? '⚡ Pro' : '🚀 Team') + ' plan.', 'success');
+          } else {
+            toast('Payment received — finalizing your upgrade. Refresh in a few seconds.', 'info');
+          }
+        })();
+      } else if (creemFlag === 'cancel') {
+        toast('Payment was cancelled.', 'info');
+        const url = new URL(window.location.href);
+        url.searchParams.delete('creem');
         window.history.replaceState({}, '', url.pathname + (url.search ? '?' + url.searchParams.toString() : ''));
       }
     })();

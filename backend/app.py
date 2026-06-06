@@ -19,10 +19,15 @@ if _BACKEND_PARENT not in sys.path:
 
 from flask import Flask, request, jsonify, Response
 from flask_cors import CORS
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-from backend import db, auth, paypal
+from backend import db, auth, paypal, creem
 
 app = Flask(__name__)
+# Trust the X-Forwarded-Proto / X-Forwarded-Host headers from 1 proxy hop
+# (Cloudflare Tunnel). Without this, request.host_url returns http:// even
+# when the user is hitting https:// — breaking OAuth redirect_uri matching.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 # Support credentialed CORS so the session cookie is sent on cross-origin
 # requests from clipscriber.com to api.clipscriber.com.
 SITE_ORIGIN = os.getenv("SITE_URL", "https://clipscriber.com").rstrip("/")
@@ -217,6 +222,7 @@ def health():
             "dev_auth_enabled": auth.DEV_AUTH_ENABLED,
         },
         "paypal_configured": bool(paypal.PAYPAL_CLIENT_ID and paypal.PAYPAL_SECRET),
+        "creem_configured": creem.is_configured(),
     })
 
 
@@ -286,6 +292,21 @@ def paypal_orders():
     if err:
         return err
     return paypal.list_orders(user)
+
+
+# ---------- Creem ----------
+@app.route("/api/creem/create-checkout", methods=["POST"])
+def creem_create():
+    user, err = auth.current_user_required()
+    if err:
+        return err
+    return creem.create_checkout(user)
+
+
+@app.route("/api/creem/webhook", methods=["POST"])
+def creem_webhook():
+    """Public endpoint — no auth. Signature is verified inside."""
+    return creem.webhook()
 
 
 # ---------- Async job endpoints ----------
