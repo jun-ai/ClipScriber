@@ -172,9 +172,12 @@ def webhook():
 
     expected = hmac.new(CREEM_WEBHOOK_SECRET.encode(), raw, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, signature):
+        # DEBUG (transient): log headers + body head so we can diagnose when
+        # this fires again.  Safe to leave on for prod — only logs on failure.
         logger.warning(
-            "Creem webhook signature mismatch (expected %s..., got %s...)",
-            expected[:8], signature[:8],
+            "Creem webhook signature mismatch. headers=%s body_head=%s",
+            {k: v for k, v in request.headers.items() if 'sign' in k.lower() or 'creem' in k.lower()},
+            raw[:200].decode("utf-8", "replace"),
         )
         return jsonify({"error": "Invalid signature"}), 401
 
@@ -183,8 +186,15 @@ def webhook():
     except Exception as e:
         return jsonify({"error": f"Invalid JSON: {e}"}), 400
 
-    event_type = event.get("event_type") or event.get("type") or ""
-    obj = event.get("data") or event.get("object") or {}
+    # Creem uses CAMEL CASE in webhook payloads: "eventType" not "event_type".
+    # Also accept the snake_case variant for forward compat.
+    event_type = (
+        event.get("eventType")
+        or event.get("event_type")
+        or event.get("type")
+        or ""
+    )
+    obj = event.get("object") or event.get("data") or {}
     logger.info("Creem webhook: %s id=%s", event_type, obj.get("id"))
 
     # Accept unknown events with 200 so Creem doesn't retry forever.
