@@ -1,6 +1,8 @@
 # ClipScriber — Next Steps
 
-> **上次更新时间：2026-06-05**  本次会话做完了 Google OAuth + SQLite + PayPal 整套。下次继续从这里起。
+> **上次更新时间：2026-06-06**  本次会话做完了 Creem Test Mode 全链路（7 个真 bug 全修了）。下次继续从这里起。
+>
+> ⚠️ 2026-06-06 俊哥拍板：**暂不处理 Pro→Team 补差价 + 退款流程**——升级场景少，MVP 阶段不值得为此搞 Creem 第 3 个产品和 refund webhook。等真有人要退款或嫌差价大再说。
 
 ## 当前状态
 
@@ -101,8 +103,11 @@ sandbox 测通后：
 
 | 项目 | 复杂度 | 说明 |
 |---|---|---|
+| ~~Pro→Team 差价升级~~ | 中 | **俊哥 2026-06-06 决定暂不做**，场景少 |
+| ~~退款流程 + refund.created webhook~~ | 中 | **俊哥 2026-06-06 决定暂不做**，MVP 阶段手动 Dashboard 退 |
+| ~~过期 pending 订单清理 cron~~ | 低 | DB 现在有 6 个孤儿 pending，不影响功能但乱 |
 | PayPal webhook | 中 | 关闭浏览器前 capture 失败的兜底 |
-| systemd 服务 | 低 | 进程挂了自动重启 |
+| systemd 服务 | 低 | 进程挂了自动重启（已做 2026-06-05） |
 | admin 端点手动改 tier | 低 | `POST /api/admin/users/<id>/tier` 调 db.set_user_tier |
 | 订阅模式 | 高 | 现在是 Order 不是 Subscription，没法自动续费 / 退订 |
 | 邮件通知 | 中 | 付款成功发邮件、提醒续费 |
