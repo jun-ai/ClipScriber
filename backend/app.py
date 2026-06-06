@@ -22,6 +22,12 @@ from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from backend import db, auth, paypal, creem
+# Run schema migrations at startup (NOT lazy on first DB call).  The migration
+# that drops NOT NULL on orders.paypal_order_id is a table-rebuild and needs
+# to happen BEFORE the first Creem order write — otherwise the user gets a
+# confusing 500.  conn() initializes _CONN and runs _init_schema, which is
+# idempotent — safe to call even on every restart.
+db.conn()
 
 app = Flask(__name__)
 # Trust the X-Forwarded-Proto / X-Forwarded-Host headers from 1 proxy hop

@@ -7,7 +7,10 @@ import os
 import sqlite3
 import threading
 import time
+import logging
 from pathlib import Path
+
+logger = logging.getLogger("clipscriber.db")
 
 DB_PATH = Path(os.getenv("CLIPSCRIBER_DB", str(Path(__file__).parent.parent / "data" / "clipscriber.db")))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -69,6 +72,47 @@ def _init_schema(c):
     # Unique index for Creem lookups.  Multiple NULLs are fine in SQLite,
     # so old PayPal rows (which have NULL here) won't collide.
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_creem_id ON orders(creem_checkout_id)")
+
+    # Migrate the orders table to drop the NOT NULL on paypal_order_id.
+    # The pre-Creem schema declared `paypal_order_id TEXT UNIQUE NOT NULL`,
+    # but Creem orders need it to be NULL.  SQLite's ALTER TABLE cannot
+    # drop a NOT NULL constraint, so the only fix is the standard
+    # "table-rebuild" recipe: rename old → create new → copy → drop old.
+    # All inside one transaction so it's atomic; if anything throws, the
+    # rename never happens and the old table is untouched.
+    col_info = {r[1]: r for r in c.execute("PRAGMA table_info(orders)").fetchall()}
+    if col_info.get("paypal_order_id") and col_info["paypal_order_id"][3] == 1:
+        logger.warning("Migrating orders table: dropping NOT NULL on paypal_order_id")
+        c.execute("PRAGMA foreign_keys=OFF")  # avoid FK violations during the swap
+        c.executescript("""
+            BEGIN;
+            CREATE TABLE orders_new (
+                id                INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_google_id    TEXT NOT NULL,
+                paypal_order_id   TEXT UNIQUE,
+                creem_checkout_id TEXT,
+                plan_id           TEXT NOT NULL,
+                amount            TEXT NOT NULL,
+                currency          TEXT NOT NULL DEFAULT 'USD',
+                status            TEXT NOT NULL DEFAULT 'pending',
+                provider          TEXT NOT NULL DEFAULT 'paypal',
+                created_at        TEXT NOT NULL DEFAULT (datetime('now')),
+                captured_at       TEXT,
+                FOREIGN KEY (user_google_id) REFERENCES users(google_id)
+            );
+            INSERT INTO orders_new
+                (id, user_google_id, paypal_order_id, creem_checkout_id,
+                 plan_id, amount, currency, status, provider, created_at, captured_at)
+            SELECT id, user_google_id, paypal_order_id, creem_checkout_id,
+                   plan_id, amount, currency, status, provider, created_at, captured_at
+            FROM orders;
+            DROP TABLE orders;
+            ALTER TABLE orders_new RENAME TO orders;
+            CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_google_id);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_creem_id ON orders(creem_checkout_id);
+            COMMIT;
+        """)
+        c.execute("PRAGMA foreign_keys=ON")
 
 
 # ---------- Users ----------
