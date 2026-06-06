@@ -30,8 +30,15 @@ from . import db
 
 CREEM_API_KEY = os.getenv("CREEM_API_KEY", "").strip()
 CREEM_WEBHOOK_SECRET = os.getenv("CREEM_WEBHOOK_SECRET", "").strip()
-CREEM_BASE_URL = os.getenv("CREEM_BASE_URL", "https://api.creem.io").strip()
+# Creem has separate base URLs for test and live — confirmed via docs.creem.io
+# "x-api-key" auth. Test mode is a completely isolated environment; products,
+# webhooks, and API keys do not carry over to live.
+CREEM_BASE_URL_LIVE = "https://api.creem.io"
+CREEM_BASE_URL_TEST = "https://test-api.creem.io"
 CREEM_TEST_MODE = os.getenv("CREEM_TEST_MODE", "true").strip().lower() in ("1", "true", "yes", "on")
+CREEM_BASE_URL = os.getenv("CREEM_BASE_URL", "").strip() or (
+    CREEM_BASE_URL_TEST if CREEM_TEST_MODE else CREEM_BASE_URL_LIVE
+)
 
 # plan_id -> Creem product id.  Set via env (test and prod use different ids).
 CREEM_PRODUCTS = {
@@ -58,14 +65,18 @@ def is_configured() -> bool:
 # ---------- Helpers ----------
 
 def _creem_request(method: str, path: str, body: Optional[dict] = None) -> dict:
-    """Authenticated call to Creem REST API. Bearer auth with the API key.
+    """Authenticated call to Creem REST API. Uses 'x-api-key' header (NOT Bearer).
+
+    Creem uses AWS-style API key auth: pass the key in 'x-api-key' header.
+    Bearer auth on Authorization returns 401 "API Key is missing".
 
     Raises urllib.error.HTTPError on non-2xx. Caller handles logging + response shaping.
     """
     headers = {
-        "Authorization": "Bearer " + CREEM_API_KEY,
+        "x-api-key": CREEM_API_KEY,
         "Content-Type": "application/json",
         "Accept": "application/json",
+        "User-Agent": "ClipScriber/1.0",
     }
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(CREEM_BASE_URL + path, data=data, method=method, headers=headers)
@@ -101,7 +112,9 @@ def create_checkout(current_user: dict):
         "product_id": product_id,
         "request_id": f"cs-{current_user['google_id']}-{plan_id}",
         "success_url": SITE_URL + "/?creem=success",
-        "cancel_url": SITE_URL + "/?creem=cancel",
+        # NOTE: do NOT send cancel_url — Creem's checkout schema rejects it
+        # with 400 "property cancel_url should not exist".  Creem handles
+        # cancellation via its own UI and never POSTs to our cancel hook.
         "metadata": {
             "google_id": current_user["google_id"],
             "plan_id": plan_id,

@@ -74,8 +74,9 @@ def main():
     if len(webhook) < MIN_LEN["webhook"]:
         die(f"Webhook secret too short (len={len(webhook)})")
 
-    # Back up .env
-    bak = ENV_PATH.with_suffix(f".env.bak.{int(time.time())}")
+    # Back up .env (use suffix .bak.<ts> on the full filename to avoid the
+    # with_suffix double-extension pitfall on dotfile names like .env)
+    bak = ENV_PATH.with_name(ENV_PATH.name + f".bak.{int(time.time())}")
     shutil.copy2(ENV_PATH, bak)
     print(f"📦 Backup: {bak}")
 

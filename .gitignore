@@ -14,6 +14,8 @@ __pycache__/
 # Secrets / local config
 .env
 .env.local
+.env.*.bak
+.env.env.bak.*
 *.pem
 *.key
 

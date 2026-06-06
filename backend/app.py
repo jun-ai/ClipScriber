@@ -223,6 +223,8 @@ def health():
         },
         "paypal_configured": bool(paypal.PAYPAL_CLIENT_ID and paypal.PAYPAL_SECRET),
         "creem_configured": creem.is_configured(),
+        "creem_test_mode": creem.CREEM_TEST_MODE,
+        "creem_base_url": creem.CREEM_BASE_URL,
     })
 
 
