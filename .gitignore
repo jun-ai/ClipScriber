@@ -16,6 +16,7 @@ __pycache__/
 .env.local
 .env.*.bak
 .env.env.bak.*
+.env.bak.*
 *.pem
 *.key
 
