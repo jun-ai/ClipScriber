@@ -73,6 +73,14 @@ def _init_schema(c):
     # so old PayPal rows (which have NULL here) won't collide.
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_creem_id ON orders(creem_checkout_id)")
 
+    # Migrate users table: add last_payment_at (A4 decision).
+    # upgraded_at = first-upgrade time (COALESCE preserves it).
+    # last_payment_at = most recent successful capture (overwritten each time).
+    # Both NULL for users who never paid.
+    user_cols = {row[1] for row in c.execute("PRAGMA table_info(users)").fetchall()}
+    if "last_payment_at" not in user_cols:
+        c.execute("ALTER TABLE users ADD COLUMN last_payment_at TEXT")
+
     # Migrate the orders table to drop the NOT NULL on paypal_order_id.
     # The pre-Creem schema declared `paypal_order_id TEXT UNIQUE NOT NULL`,
     # but Creem orders need it to be NULL.  SQLite's ALTER TABLE cannot
@@ -147,10 +155,21 @@ def get_user(google_id: str) -> dict | None:
 
 
 def set_user_tier(google_id: str, tier: str):
-    """Upgrade/downgrade a user's tier. Records upgraded_at on upward moves."""
+    """Upgrade/downgrade a user's tier. Sets two timestamps (A4):
+
+    - upgraded_at:       first-upgrade time, COALESCE-preserved across repeat
+                         payments. Use for "member since" / loyalty metrics.
+    - last_payment_at:   most recent successful capture. Updated on every
+                         successful payment. Use for churn / renewal analytics.
+
+    Both NULL for users who never paid (free tier).
+    """
     c = conn()
     c.execute(
-        "UPDATE users SET tier = ?, upgraded_at = COALESCE(upgraded_at, datetime('now')) WHERE google_id = ?",
+        "UPDATE users SET tier = ?, "
+        "upgraded_at = COALESCE(upgraded_at, datetime('now')), "
+        "last_payment_at = datetime('now') "
+        "WHERE google_id = ?",
         (tier, google_id),
     )
 

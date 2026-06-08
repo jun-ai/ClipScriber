@@ -239,6 +239,8 @@ def me():
             "name": user["name"],
             "picture": user["picture"],
             "tier": user["tier"],
+            "upgraded_at": user.get("upgraded_at"),
+            "last_payment_at": user.get("last_payment_at"),
         }
     })
 
