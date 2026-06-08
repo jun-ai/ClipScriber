@@ -96,6 +96,45 @@ const SHARED_CSS = `
   .toast.success { border-color: rgba(34, 197, 94, 0.5); }
   .toast .toast-icon { flex: 0 0 18px; width: 18px; height: 18px; }
 
+  /* Legal content (Privacy / Terms) — readable plain-HTML styling */
+  .legal-content h2 {
+    color: var(--text);
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-top: 2.5rem;
+    margin-bottom: 1rem;
+    letter-spacing: -0.02em;
+  }
+  .legal-content p {
+    color: var(--text-muted);
+    margin-bottom: 1rem;
+    line-height: 1.75;
+  }
+  .legal-content ul {
+    color: var(--text-muted);
+    margin-bottom: 1rem;
+    padding-left: 1.5rem;
+    list-style: disc;
+  }
+  .legal-content li {
+    margin-bottom: 0.5rem;
+    line-height: 1.7;
+  }
+  .legal-content a {
+    color: var(--primary);
+    text-decoration: underline;
+  }
+  .legal-content a:hover { color: var(--accent); }
+  .legal-content strong { color: var(--text); font-weight: 600; }
+  .legal-content .contact-block {
+    color: var(--text-muted);
+    background: var(--surface);
+    padding: 1.25rem 1.5rem;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    margin-top: 1.5rem;
+  }
+
   /* Respect reduced motion (impeccable rule 1 — a11y) */
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -500,6 +539,8 @@ function renderFooter() {
           <a href="/youtube-to-text" class="hover:text-gray-300 transition">YouTube to Text</a>
           <a href="/video-to-srt" class="hover:text-gray-300 transition">SRT Generator</a>
           <a href="/pricing" class="hover:text-gray-300 transition">Pricing</a>
+          <a href="/privacy" class="hover:text-gray-300 transition">Privacy</a>
+          <a href="/terms" class="hover:text-gray-300 transition">Terms</a>
         </div>
       </div>
     </div>
@@ -1013,6 +1054,19 @@ Allow: /
 Sitemap: ${SITE}/sitemap.xml`;
 }
 
+// Legal page content (Privacy / Terms) — clean reading layout
+function renderLegalContent(page) {
+  return `
+  <main class="max-w-3xl mx-auto px-6 py-16">
+    <h1 class="text-4xl font-extrabold mb-2 text-white">${page.h1}</h1>
+    <p class="text-sm text-gray-500 mb-10">Effective: 2026-06-07</p>
+    <div class="legal-content">
+      ${page.content}
+    </div>
+  </main>
+  `;
+}
+
 // Main render function
 export function renderPage(path) {
   _currentPath = path;
@@ -1026,6 +1080,13 @@ export function renderPage(path) {
       + renderPricing()
       + renderFooter()
       + renderScripts();
+  }
+
+  if (page.isLegal) {
+    return renderHead(page)
+      + renderHeader()
+      + renderLegalContent(page)
+      + renderFooter();
   }
 
   return renderHead(page)

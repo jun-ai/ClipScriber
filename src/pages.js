@@ -108,6 +108,137 @@ export const PAGES = {
     features: [],  // Pricing page has its own layout
     isPricing: true,
   },
+  '/privacy': {
+    title: 'Privacy Policy — ClipScriber',
+    description: 'How ClipScriber collects, uses, and protects your data. Plain-language policy effective 2026-06-07.',
+    h1: 'Privacy Policy',
+    isLegal: true,
+    content: `
+      <p class="text-gray-400 italic mb-8">Last updated: 2026-06-07</p>
+
+      <h2>1. Information We Collect</h2>
+      <p>ClipScriber collects the following types of information:</p>
+      <ul>
+        <li><strong>Account information</strong>: When you sign in with Google, we receive your email address, name, and profile picture from Google.</li>
+        <li><strong>Content you submit</strong>: Videos, audio files, and URLs you submit for transcription are processed by our service and deleted within minutes after transcription completes.</li>
+        <li><strong>Order information</strong>: When you make a purchase, we store the order details (plan, amount, date, transaction ID) to verify your account tier.</li>
+        <li><strong>Usage data</strong>: We log the number of transcriptions per user or IP per day for free-tier quota enforcement. We do not track you across other websites.</li>
+      </ul>
+
+      <h2>2. How We Use Your Information</h2>
+      <p>We use the information we collect to:</p>
+      <ul>
+        <li>Provide the transcription service you request</li>
+        <li>Authenticate you and manage your account</li>
+        <li>Process payments and deliver paid services</li>
+        <li>Enforce free-tier usage limits and prevent abuse</li>
+        <li>Respond to your support requests</li>
+      </ul>
+      <p>We do not sell, rent, or trade your personal information to third parties.</p>
+
+      <h2>3. Third-Party Services</h2>
+      <p>ClipScriber relies on the following third-party services to operate:</p>
+      <ul>
+        <li><strong>Cloudflare</strong>: Website hosting, content delivery, and DDoS protection</li>
+        <li><strong>Google OAuth</strong>: User authentication</li>
+        <li><strong>PayPal</strong> and <strong>Creem</strong>: Payment processing. These services receive your payment information directly; we do not store your credit card or bank details.</li>
+        <li><strong>OpenAI Whisper</strong> (via faster-whisper, self-hosted): On-device speech-to-text processing. Audio is processed in memory on our server and is not transmitted to OpenAI's servers.</li>
+      </ul>
+      <p>Each of these services has its own privacy policy governing the data they collect.</p>
+
+      <h2>4. Data Storage and Retention</h2>
+      <p><strong>Uploaded videos and audio</strong>: Processed in memory and deleted within minutes after transcription completes. We do not retain copies.</p>
+      <p><strong>Account data</strong>: Stored in our database while your account is active. If you delete your account, we remove your data within 30 days.</p>
+      <p><strong>Order history</strong>: Retained for tax and accounting purposes for a minimum of 7 years as required by applicable law.</p>
+
+      <h2>5. Your Rights</h2>
+      <p>You have the right to:</p>
+      <ul>
+        <li>Access the personal data we hold about you</li>
+        <li>Request correction of inaccurate data</li>
+        <li>Request deletion of your account and associated data</li>
+        <li>Export your transcription history</li>
+      </ul>
+      <p>To exercise any of these rights, contact us at the email address below.</p>
+
+      <h2>6. Cookies</h2>
+      <p>ClipScriber uses a single session cookie (cs_session) to keep you signed in. We do not use advertising cookies or third-party tracking cookies.</p>
+
+      <h2>7. Children&apos;s Privacy</h2>
+      <p>ClipScriber is not intended for children under 13. We do not knowingly collect personal information from children under 13. If you believe a child has provided us with personal information, please contact us.</p>
+
+      <h2>8. Changes to This Policy</h2>
+      <p>We may update this Privacy Policy from time to time. We will notify you of material changes by posting the new policy on this page and updating the effective date at the top.</p>
+
+      <h2>9. Contact</h2>
+      <p>For privacy-related questions or to exercise your data rights, contact:</p>
+      <p class="contact-block">
+        YANG JUN<br>
+        Email: <a href="mailto:support@clipscriber.com">support@clipscriber.com</a><br>
+        Effective date: 2026-06-07
+      </p>
+    `,
+  },
+  '/terms': {
+    title: 'Terms of Service — ClipScriber',
+    description: 'Terms of using ClipScriber video transcription service. Effective 2026-06-07.',
+    h1: 'Terms of Service',
+    isLegal: true,
+    content: `
+      <p class="text-gray-400 italic mb-8">Last updated: 2026-06-07</p>
+
+      <h2>1. Service Description</h2>
+      <p>ClipScriber is an online service that converts video and audio content into text using AI-based speech recognition. The service is provided on an as-available basis.</p>
+
+      <h2>2. Accounts</h2>
+      <p>You may use ClipScriber without an account for up to 2 transcriptions per day. To unlock unlimited transcriptions and additional features, you can sign in with Google and optionally purchase a Pro or Team plan.</p>
+      <p>You are responsible for maintaining the security of your account. Notify us immediately if you suspect unauthorized access.</p>
+
+      <h2>3. Acceptable Use</h2>
+      <p>You agree not to use ClipScriber to:</p>
+      <ul>
+        <li>Process content that infringes intellectual property rights or violates applicable laws</li>
+        <li>Attempt to circumvent usage limits, rate limits, or payment</li>
+        <li>Reverse engineer, decompile, or attempt to extract source code from the service</li>
+        <li>Upload malware, viruses, or content designed to disrupt the service</li>
+        <li>Use the service in any way that violates Google OAuth or payment provider terms of service</li>
+      </ul>
+
+      <h2>4. Paid Plans and Refunds</h2>
+      <p>Pro and Team plans are billed as one-time monthly payments. By purchasing a plan, you agree to pay the listed price in your selected currency.</p>
+      <p><strong>All sales are final. We do not offer refunds for partial months, unused capacity, or dissatisfaction with the service.</strong></p>
+      <p>If a payment is processed but you do not receive the corresponding tier upgrade, contact us at the email below and we will resolve the issue.</p>
+
+      <h2>5. Service Availability</h2>
+      <p>ClipScriber is provided on an as-available basis. We do not guarantee uninterrupted access or specific uptime. The free tier may be rate-limited, throttled, or suspended at our discretion to ensure fair use and service stability.</p>
+
+      <h2>6. Intellectual Property</h2>
+      <p>The ClipScriber name, logo, website design, and underlying code are owned by YANG JUN.</p>
+      <p>You retain ownership of the content you submit. We claim no rights over videos, audio, or text you transcribe. Transcription results are returned to you and not reused, republished, or used to train models.</p>
+
+      <h2>7. Disclaimer of Warranties</h2>
+      <p>THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, OR NON-INFRINGEMENT.</p>
+      <p>We do not warrant that transcription results will be accurate, complete, or error-free. AI-based transcription may produce errors especially with poor audio quality, heavy accents, technical jargon, or multiple speakers.</p>
+
+      <h2>8. Limitation of Liability</h2>
+      <p>TO THE MAXIMUM EXTENT PERMITTED BY LAW, IN NO EVENT SHALL CLIPSCRIBER, ITS OPERATOR, OR ITS AFFILIATES BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING BUT NOT LIMITED TO LOSS OF PROFITS, DATA, OR GOODWILL, ARISING OUT OF OR RELATING TO YOUR USE OF THE SERVICE.</p>
+      <p>Our total liability for any claim arising from the service shall not exceed the amount you paid us in the 12 months preceding the claim, or USD $100, whichever is greater.</p>
+
+      <h2>9. Changes to These Terms</h2>
+      <p>We may update these Terms of Service from time to time. Material changes will be communicated by posting updated terms on this page and updating the effective date. Continued use of the service after changes constitutes acceptance of the new terms.</p>
+
+      <h2>10. Governing Law</h2>
+      <p>These Terms are governed by the laws of the jurisdiction in which the operator resides, without regard to conflict of law principles.</p>
+
+      <h2>11. Contact</h2>
+      <p>For questions about these Terms, contact:</p>
+      <p class="contact-block">
+        YANG JUN<br>
+        Email: <a href="mailto:support@clipscriber.com">support@clipscriber.com</a><br>
+        Effective date: 2026-06-07
+      </p>
+    `,
+  },
 };
 
 export default PAGES;
