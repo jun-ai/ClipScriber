@@ -22,12 +22,42 @@ from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from backend import db, auth, paypal, creem
+
+# --- Sanitize access log URLs ---
+# Werkzeug's default access logger prints full request URLs (including query
+# string), which leaks Google OAuth `code` / PayPal `token` / token-like
+# params into /var/log/clipscriber.log. This filter rewrites sensitive
+# `key=...` values to `key=***` IN THE LOG ONLY — Python code (request.args,
+# request.values) still gets the real values.
+import logging
+import re
+
+
+class _SanitizeUrlFilter(logging.Filter):
+    _SENSITIVE = ("code", "token", "access_token", "id_token", "secret")
+    _PATTERN = re.compile(
+        r"(" + "|".join(re.escape(k) for k in _SENSITIVE) + r")=([^&\s]+)"
+    )
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = record.getMessage()
+        if "=" in msg:
+            msg = self._PATTERN.sub(r"\1=***", msg)
+            record.msg = msg
+            record.args = ()
+        return True
 # Run schema migrations at startup (NOT lazy on first DB call).  The migration
 # that drops NOT NULL on orders.paypal_order_id is a table-rebuild and needs
 # to happen BEFORE the first Creem order write — otherwise the user gets a
 # confusing 500.  conn() initializes _CONN and runs _init_schema, which is
 # idempotent — safe to call even on every restart.
 db.conn()
+
+# Install the URL sanitizer on werkzeug's access logger.
+# Affects what gets WRITTEN to /var/log/clipscriber.log only — request.args
+# in Python code still gets the real values (so OAuth callback / PayPal
+# capture-order flow is unaffected).
+logging.getLogger("werkzeug").addFilter(_SanitizeUrlFilter())
 
 app = Flask(__name__)
 # Trust the X-Forwarded-Proto / X-Forwarded-Host headers from 1 proxy hop
