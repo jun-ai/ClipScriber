@@ -18,18 +18,20 @@
 | PayPal Orders v2 集成 | ✅ 真测试过（sandbox 走通）+ 俊哥 Gmail 是 pro |
 | Creem 集成 | ✅ Test Mode 全链路通，**KYC 仍卡**（3 个月再申请冷却） |
 | **Lemon Squeezy 集成** | ✅ **2026-06-09 完成** — 代码 + 真测试（order id=12, ¥58）|
+| **PayPal webhook** | ✅ **2026-06-09 完成** — 8 个测试场景通过，**待手动配置 PAYPAL_WEBHOOK_ID** |
 | Frontend (sign in / user menu / 3 通道支付按钮) | ✅ 已部署，pricing 页动态隐藏未配置通道 |
 | /privacy / /terms 法律页 | ✅ Creem KYC 要求，已上线 |
+| SQLite 测试数据 | ✅ **2026-06-09 已清理**（11 用户→1，12 orders→5） |
 | README + Skill 文档 | ✅，LS 技术坑已写进 skill reference |
 
 ## 最近 5 个 commit
 
 ```
+6dc945c Add PayPal webhook handler for PAYMENT.CAPTURE.COMPLETED ← 今天
 cd08434 Add Lemon Squeezy (3rd payment provider) integration ← 今天
+939b9d9 docs: update NEXT_STEPS.md — LS done, prioritize KYC check + DB cleanup
 9813ee1 Add last_payment_at column (A4) — distinguish first-upgrade from renewal
 5b1a24f Security: redact sensitive query params from werkzeug access log
-469b6a5 Add /privacy and /terms legal pages (Creem KYC requirement)
-afafdbf docs: defer Pro→Team upgrade-diff and refund flow per user decision (2026-06-06)
 ```
 
 ## ✅ 今天（2026-06-09）做完的事
@@ -42,6 +44,13 @@ afafdbf docs: defer Pro→Team upgrade-diff and refund flow per user decision (2
 6. **修了一个真 bug**：LS webhook 发的 `data.id` 是 **order id（数字 "8642452"）**，不是 create-checkout 时存的 **checkout id（UUID）**。修复 = webhook handler 按 `meta.custom_data.google_id + plan_id` 反查 pending 订单
 7. **真测试一笔**：俊哥用测试卡 4242 付了 ¥58，order id=12 进库，tier 升 pro，last_payment_at 设好
 8. **Worker 部署**：clipscriber.com /pricing 现在显示 3 个按钮（PayPal + Creem + LS）
+9. **LS 技术坑写进 skill**：新建 `references/lemonsqueezy-integration-pitfalls.md`（5 个真坑）
+10. **DB 测试数据清理**：11 用户→1，12 orders→5，备份 `data/clipscriber.db.bak-20260609-125915`
+11. **PayPal webhook 端点** `POST /api/paypal/webhook`（commit `6dc945c`，8 个测试场景全过）：
+    - Asymmetric 验签（调 PayPal `/v1/notifications/verify-webhook-signature`）
+    - 两级匹配：`supplementary_data.related_ids.order_id` → fallback `custom_id`
+    - 幂等：已 completed 的订单 noop，不覆盖 `last_payment_at`
+12. **`db.get_user` bug 修复**：现在也返回 `last_payment_at` 字段（之前漏了）
 
 ## ⏰ 下次要做的事（按优先级）
 
@@ -95,12 +104,31 @@ PayPal 一直能用 sandbox。什么时候有真实付费用户再切：
 - `PAYPAL_BASE_URL=https://api-m.paypal.com`（去掉 .sandbox）
 - PayPal Dashboard 切到 Live app，重新拿 client_id/secret
 
-### 6. 写 PayPal webhook（中等优先级）
+### 6. PayPal webhook ✅ 已完成（2026-06-09）
 
-现在关浏览器前 capture 失败的订单会卡 pending。补一个 webhook 端点：
-- PayPal 收到 payment capture → 自动 POST 到我们的 `/api/paypal/webhook`
-- 跟 Creem / LS 同 pattern
-- **跟 LS 一样要小心**：PayPal webhook 发的 `resource.id` 也是不同的 ID，要按 `custom_id` 反查
+代码 commit `6dc945c`，本地 8 个测试场景全通过：
+- ✅ fallback 路径（order_id miss → custom_id 匹配）
+- ✅ 幂等重试（订单已完成 → 200 OK noop，`last_payment_at` 不漂移）
+- ✅ 直接 order_id 匹配
+- ✅ 4 个错误路径（bad custom_id / status=PENDING / unknown plan_id / 缺 custom_id）
+
+**还差一步手工配置才能线上生效：**
+
+```
+1. 浏览器开 https://developer.paypal.com/dashboard/webhooksSimulator/
+2. （或 Dashboard → Apps → 你的 App → Webhooks → Add Webhook）
+3. URL: https://api.clipscriber.com/api/paypal/webhook
+4. Event types: 勾选 PAYMENT.CAPTURE.COMPLETED
+5. 保存后 PayPal 会显示一个 Webhook ID
+6. 把 Webhook ID 加到 .env:
+   PAYPAL_WEBHOOK_ID=WH-XXXXXXXXXX
+7. systemctl restart clipscriber
+8. 用 PayPal 的 "Webhook Simulator" 模拟一次 PAYMENT.CAPTURE.COMPLETED
+   验证：tail -f /var/log/clipscriber 或 journalctl -u clipscriber -f
+   应该看到 "PayPal capture XXX completed -> user XXX upgraded to pro"
+```
+
+⚠️ **没设 PAYPAL_WEBHOOK_ID 之前**，所有 webhook 会返回 401（这是设计，故意 fail-closed）。
 
 ### 7. 恢复 Pro→Team 差价升级（等用户问再说）
 
