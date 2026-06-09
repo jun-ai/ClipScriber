@@ -21,7 +21,7 @@ from flask import Flask, request, jsonify, Response
 from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from backend import db, auth, paypal, creem
+from backend import db, auth, paypal, creem, lemonsqueezy
 
 # --- Sanitize access log URLs ---
 # Werkzeug's default access logger prints full request URLs (including query
@@ -261,6 +261,7 @@ def health():
         "creem_configured": creem.is_configured(),
         "creem_test_mode": creem.CREEM_TEST_MODE,
         "creem_base_url": creem.CREEM_BASE_URL,
+        "lemonsqueezy_configured": lemonsqueezy.is_configured(),
     })
 
 
@@ -345,6 +346,21 @@ def creem_create():
 def creem_webhook():
     """Public endpoint — no auth. Signature is verified inside."""
     return creem.webhook()
+
+
+# ---------- Lemon Squeezy ----------
+@app.route("/api/lemonsqueezy/create-checkout", methods=["POST"])
+def ls_create():
+    user, err = auth.current_user_required()
+    if err:
+        return err
+    return lemonsqueezy.create_checkout(user)
+
+
+@app.route("/api/lemonsqueezy/webhook", methods=["POST"])
+def ls_webhook():
+    """Public endpoint — no auth. Signature is verified inside."""
+    return lemonsqueezy.webhook()
 
 
 # ---------- Async job endpoints ----------

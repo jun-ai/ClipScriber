@@ -434,6 +434,7 @@ function renderPricing() {
         <div class="space-y-2" data-pricing-buttons>
           <button data-provider="paypal" onclick="buyPlan('pro', 'paypal')" class="provider-btn block w-full text-center gradient-bg px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition">PayPal</button>
           <button data-provider="creem" onclick="buyPlan('pro', 'creem')" class="provider-btn block w-full text-center bg-emerald-600 hover:bg-emerald-500 px-6 py-3 rounded-lg font-semibold transition">Creem</button>
+          <button data-provider="lemonsqueezy" onclick="buyPlan('pro', 'lemonsqueezy')" class="provider-btn block w-full text-center bg-amber-500 hover:bg-amber-400 text-black px-6 py-3 rounded-lg font-semibold transition">Lemon Squeezy</button>
         </div>
       </div>
       <div class="fade-in lift-card bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
@@ -449,6 +450,7 @@ function renderPricing() {
         <div class="space-y-2" data-pricing-buttons>
           <button data-provider="paypal" onclick="buyPlan('team', 'paypal')" class="provider-btn block w-full text-center bg-brand-800 hover:bg-brand-700 px-6 py-3 rounded-lg font-semibold transition">PayPal</button>
           <button data-provider="creem" onclick="buyPlan('team', 'creem')" class="provider-btn block w-full text-center bg-emerald-600 hover:bg-emerald-500 px-6 py-3 rounded-lg font-semibold transition">Creem</button>
+          <button data-provider="lemonsqueezy" onclick="buyPlan('team', 'lemonsqueezy')" class="provider-btn block w-full text-center bg-amber-500 hover:bg-amber-400 text-black px-6 py-3 rounded-lg font-semibold transition">Lemon Squeezy</button>
         </div>
       </div>
     </div>
@@ -688,28 +690,31 @@ function renderScripts() {
           if (!h) return;  // health endpoint unreachable — leave both visible
           const paypalOn = !!h.paypal_configured;
           const creemOn  = !!h.creem_configured;
-          const anyOn = paypalOn || creemOn;
-          const onlyOne = paypalOn ^ creemOn;  // exactly one
-          containers.forEach(function(box) {
-            // hide unconfigured provider buttons
-            box.querySelectorAll('[data-provider]').forEach(function(btn) {
-              const prov = btn.getAttribute('data-provider');
-              if (prov === 'paypal' && !paypalOn) btn.style.display = 'none';
-              if (prov === 'creem'  && !creemOn)  btn.style.display = 'none';
-            });
-            // if only one provider is configured, promote it to gradient primary
-            if (onlyOne) {
-              const survivor = box.querySelector('[data-provider]:not([style*="display: none"])');
-              if (survivor) {
-                survivor.classList.remove('bg-emerald-600', 'hover:bg-emerald-500', 'bg-brand-800', 'hover:bg-brand-700');
-                survivor.classList.add('gradient-bg', 'hover:opacity-90');
+          const lsOn     = !!h.lemonsqueezy_configured;
+          const anyOn = paypalOn || creemOn || lsOn;
+          const exactlyOne = (paypalOn ? 1 : 0) + (creemOn ? 1 : 0) + (lsOn ? 1 : 0) === 1;  // exactly one
+          if (anyOn) {
+            containers.forEach(function(box) {
+              // hide unconfigured provider buttons
+              box.querySelectorAll('[data-provider]').forEach(function(btn) {
+                const prov = btn.getAttribute('data-provider');
+                if (prov === 'creem'  && !creemOn)  btn.style.display = 'none';
+                if (prov === 'lemonsqueezy' && !lsOn) btn.style.display = 'none';
+              });
+              // if only one provider is configured, promote it to gradient primary
+              if (exactlyOne) {
+                const survivor = box.querySelector('[data-provider]:not([style*="display: none"])');
+                if (survivor) {
+                  survivor.classList.add('gradient-bg');
+                  survivor.classList.remove('bg-brand-800', 'bg-emerald-600', 'bg-amber-500');
+                }
               }
-            }
-            // if zero configured, replace the whole button area with a notice
-            if (!anyOn) {
-              box.innerHTML = '<p class="text-center text-gray-500 text-sm">Payment is being set up. Check back soon.</p>';
-            }
-          });
+              // if zero configured, replace the whole button area with a notice
+              if (!anyOn) {
+                box.innerHTML = '<p class="text-center text-gray-500 text-sm">Payment is being set up. Check back soon.</p>';
+              }
+            });
+          }
         })
         .catch(function() { /* network blip — keep default rendering */ });
     })();
@@ -725,9 +730,11 @@ function renderScripts() {
       }
       const endpoint = provider === 'creem'
         ? '/api/creem/create-checkout'
+        : provider === 'lemonsqueezy'
+        ? '/api/lemonsqueezy/create-checkout'
         : '/api/paypal/create-order';
-      const urlKey = provider === 'creem' ? 'checkoutUrl' : 'approveUrl';
-      const idKey = provider === 'creem' ? 'checkoutId' : 'orderId';
+      const urlKey = provider === 'creem' || provider === 'lemonsqueezy' ? 'checkoutUrl' : 'approveUrl';
+      const idKey = provider === 'creem' || provider === 'lemonsqueezy' ? 'checkoutId' : 'orderId';
       try {
         const res = await fetch(API_BASE + endpoint, {
           method: 'POST',
@@ -756,6 +763,7 @@ function renderScripts() {
       const authFlag = params.get('auth');
       const paypalFlag = params.get('paypal');
       const creemFlag = params.get('creem');
+      const lsFlag = params.get('ls');
       const token = params.get('token');  // PayPal order id
 
       if (authFlag === 'success') {
@@ -829,6 +837,36 @@ function renderScripts() {
         toast('Payment was cancelled.', 'info');
         const url = new URL(window.location.href);
         url.searchParams.delete('creem');
+        window.history.replaceState({}, '', url.pathname + (url.search ? '?' + url.searchParams.toString() : ''));
+      }
+
+      if (lsFlag === 'success') {
+        // LS webhook is the source of truth. Poll /api/auth/me a few times
+        // waiting for tier to upgrade.
+        (async function() {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('ls');
+          window.history.replaceState({}, '', url.pathname + (url.search ? '?' + url.searchParams.toString() : ''));
+          let upgraded = false;
+          for (let i = 0; i < 8; i++) {
+            await checkAuth();
+            if (currentUser && (currentUser.tier === 'pro' || currentUser.tier === 'team')) {
+              upgraded = true;
+              break;
+            }
+            await new Promise(r => setTimeout(r, 1500));
+          }
+          if (upgraded) {
+            refreshUsage();
+            toast('🎉 Payment successful! You are now on the ' + (currentUser.tier === 'pro' ? '⚡ Pro' : '🚀 Team') + ' plan.', 'success');
+          } else {
+            toast('Payment received — finalizing your upgrade. Refresh in a few seconds.', 'info');
+          }
+        })();
+      } else if (lsFlag === 'cancel') {
+        toast('Payment was cancelled.', 'info');
+        const url = new URL(window.location.href);
+        url.searchParams.delete('ls');
         window.history.replaceState({}, '', url.pathname + (url.search ? '?' + url.searchParams.toString() : ''));
       }
     })();

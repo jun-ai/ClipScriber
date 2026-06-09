@@ -73,6 +73,12 @@ def _init_schema(c):
     # so old PayPal rows (which have NULL here) won't collide.
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_creem_id ON orders(creem_checkout_id)")
 
+    # Migrate orders table: add ls_checkout_id column (LS = third provider).
+    # Same nullable pattern as creem_checkout_id.
+    if "ls_checkout_id" not in cols:
+        c.execute("ALTER TABLE orders ADD COLUMN ls_checkout_id TEXT")
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_ls_id ON orders(ls_checkout_id)")
+
     # Migrate users table: add last_payment_at (A4 decision).
     # upgraded_at = first-upgrade time (COALESCE preserves it).
     # last_payment_at = most recent successful capture (overwritten each time).
@@ -263,3 +269,80 @@ def mark_creem_order_completed(creem_checkout_id: str):
         "WHERE creem_checkout_id = ? AND status != 'completed'",
         (creem_checkout_id,),
     )
+
+
+# ---------- Lemon Squeezy orders ----------
+
+def create_ls_order(user_google_id: str, ls_checkout_id: str, plan_id: str, amount: str, currency: str = "CNY") -> int:
+    """Create a pending LS order. The webhook will mark it completed on payment."""
+    c = conn()
+    cur = c.execute(
+        "INSERT INTO orders (user_google_id, ls_checkout_id, plan_id, amount, currency, provider) "
+        "VALUES (?, ?, ?, ?, ?, 'lemonsqueezy')",
+        (user_google_id, ls_checkout_id, plan_id, amount, currency),
+    )
+    return cur.lastrowid
+
+
+def get_order_by_ls_id(ls_checkout_id: str) -> dict | None:
+    c = conn()
+    row = c.execute(
+        "SELECT id, user_google_id, ls_checkout_id, plan_id, amount, currency, status, created_at, captured_at "
+        "FROM orders WHERE ls_checkout_id = ?",
+        (ls_checkout_id,),
+    ).fetchone()
+    if not row:
+        return None
+    return {
+        "id": row[0], "user_google_id": row[1], "ls_checkout_id": row[2],
+        "plan_id": row[3], "amount": row[4], "currency": row[5], "status": row[6],
+        "created_at": row[7], "captured_at": row[8],
+    }
+
+
+def mark_ls_order_completed(ls_checkout_id: str):
+    c = conn()
+    c.execute(
+        "UPDATE orders SET status = 'completed', captured_at = datetime('now') "
+        "WHERE ls_checkout_id = ? AND status != 'completed'",
+        (ls_checkout_id,),
+    )
+
+
+def find_pending_ls_order(user_google_id: str, plan_id: str) -> dict | None:
+    """Find the most recent pending LS order for this user+plan.
+
+    Used by the webhook handler, which can't match by ls_checkout_id (because
+    LS sends a different id - the order id - in the webhook payload). The
+    custom data (google_id, plan_id) we passed at checkout-creation is the
+    canonical link, and we pick the latest pending row.
+    """
+    c = conn()
+    row = c.execute(
+        "SELECT id, user_google_id, ls_checkout_id, plan_id, amount, currency, status, created_at "
+        "FROM orders "
+        "WHERE user_google_id = ? AND plan_id = ? AND provider = 'lemonsqueezy' AND status = 'pending' "
+        "ORDER BY id DESC LIMIT 1",
+        (user_google_id, plan_id),
+    ).fetchone()
+    if not row:
+        return None
+    return {
+        "id": row[0], "user_google_id": row[1], "ls_checkout_id": row[2],
+        "plan_id": row[3], "amount": row[4], "currency": row[5], "status": row[6],
+        "created_at": row[7],
+    }
+
+
+def record_ls_order_by_email(user_google_id: str, ls_checkout_id: str, plan_id: str, amount: str, currency: str) -> int:
+    """Create a completed LS order row from webhook data when no pending row
+    existed (the "fallback" path). Used when the webhook arrives but we
+    somehow missed the create-checkout call (race, lost row, etc).
+    """
+    c = conn()
+    cur = c.execute(
+        "INSERT INTO orders (user_google_id, ls_checkout_id, plan_id, amount, currency, provider, status) "
+        "VALUES (?, ?, ?, ?, ?, 'lemonsqueezy', 'completed')",
+        (user_google_id, ls_checkout_id, plan_id, amount, currency),
+    )
+    return cur.lastrowid
