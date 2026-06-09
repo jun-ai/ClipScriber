@@ -333,6 +333,12 @@ def paypal_orders():
     return paypal.list_orders(user)
 
 
+@app.route("/api/paypal/webhook", methods=["POST"])
+def paypal_webhook():
+    """Public endpoint — no auth. Signature verified inside."""
+    return paypal.webhook()
+
+
 # ---------- Creem ----------
 @app.route("/api/creem/create-checkout", methods=["POST"])
 def creem_create():

@@ -149,14 +149,15 @@ def upsert_user(google_id: str, email: str, name: str = None, picture: str = Non
 def get_user(google_id: str) -> dict | None:
     c = conn()
     row = c.execute(
-        "SELECT google_id, email, name, picture, tier, created_at, upgraded_at FROM users WHERE google_id = ?",
+        "SELECT google_id, email, name, picture, tier, created_at, upgraded_at, last_payment_at "
+        "FROM users WHERE google_id = ?",
         (google_id,),
     ).fetchone()
     if not row:
         return None
     return {
         "google_id": row[0], "email": row[1], "name": row[2], "picture": row[3],
-        "tier": row[4], "created_at": row[5], "upgraded_at": row[6],
+        "tier": row[4], "created_at": row[5], "upgraded_at": row[6], "last_payment_at": row[7],
     }
 
 
@@ -213,6 +214,31 @@ def mark_order_completed(paypal_order_id: str):
         "UPDATE orders SET status = 'completed', captured_at = datetime('now') WHERE paypal_order_id = ? AND status != 'completed'",
         (paypal_order_id,),
     )
+
+
+def find_pending_paypal_order(user_google_id: str, plan_id: str) -> dict | None:
+    """Find the most recent pending PayPal order for this user+plan.
+
+    Used by the webhook handler as a fallback when supplementary_data.order_id
+    doesn't match any DB row (race condition, deleted order, etc). The
+    custom_id we passed at create-order ("google_id:plan_id") is the canonical
+    link, and we pick the latest pending PayPal row.
+    """
+    c = conn()
+    row = c.execute(
+        "SELECT id, user_google_id, paypal_order_id, plan_id, amount, currency, status, created_at "
+        "FROM orders "
+        "WHERE user_google_id = ? AND plan_id = ? AND provider = 'paypal' AND status = 'pending' "
+        "ORDER BY id DESC LIMIT 1",
+        (user_google_id, plan_id),
+    ).fetchone()
+    if not row:
+        return None
+    return {
+        "id": row[0], "user_google_id": row[1], "paypal_order_id": row[2],
+        "plan_id": row[3], "amount": row[4], "currency": row[5], "status": row[6],
+        "created_at": row[7],
+    }
 
 
 def list_user_orders(google_id: str, limit: int = 20) -> list[dict]:
