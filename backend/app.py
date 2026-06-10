@@ -21,7 +21,7 @@ from flask import Flask, request, jsonify, Response
 from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from backend import db, auth, paypal, creem, lemonsqueezy
+from backend import db, auth, paypal, creem, lemonsqueezy, ai
 
 # --- Sanitize access log URLs ---
 # Werkzeug's default access logger prints full request URLs (including query
@@ -106,7 +106,7 @@ def cleanup_jobs():
 
 
 # ---------- Usage limits (free tier: N transcriptions per UTC day per IP) ----------
-DAILY_LIMIT = 2
+DAILY_LIMIT = 5  # Free tier: 5 transcriptions per UTC day per IP/user
 USAGE = {}  # ip -> {"date": "YYYY-MM-DD", "count": int}
 USAGE_LOCK = threading.Lock()
 
@@ -262,6 +262,7 @@ def health():
         "creem_test_mode": creem.CREEM_TEST_MODE,
         "creem_base_url": creem.CREEM_BASE_URL,
         "lemonsqueezy_configured": lemonsqueezy.is_configured(),
+        "ai_configured": ai.is_configured(),
     })
 
 
@@ -772,6 +773,103 @@ def _ytdlp_version() -> str:
         return result.stdout.strip()
     except Exception:
         return "unknown"
+
+
+# ---------- AI features (MiniMax-M3) ----------
+@app.route("/api/ai/chapters", methods=["POST"])
+def ai_chapters():
+    """Generate AI chapters from transcript text.
+
+    Body: {"transcript": "..."}  or  {"job_id": "abc123"}
+    """
+    if not ai.is_configured():
+        return jsonify({"error": "AI features not configured"}), 503
+
+    data = request.get_json(silent=True) or {}
+    transcript = data.get("transcript", "")
+
+    if not transcript:
+        # Try getting from a completed job
+        job_id = data.get("job_id", "")
+        if job_id and job_id in JOBS and JOBS[job_id]["status"] == "done":
+            transcript = JOBS[job_id]["result"].get("text", "")
+    if not transcript:
+        return jsonify({"error": "Missing transcript or job_id"}), 400
+
+    try:
+        chapters = ai.generate_chapters(transcript)
+        return jsonify({"success": True, **chapters})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/ai/mindmap", methods=["POST"])
+def ai_mindmap():
+    """Generate a mind map from transcript text.
+
+    Body: {"transcript": "..."}  or  {"job_id": "abc123"}
+    """
+    if not ai.is_configured():
+        return jsonify({"error": "AI features not configured"}), 503
+
+    data = request.get_json(silent=True) or {}
+    transcript = data.get("transcript", "")
+
+    if not transcript:
+        job_id = data.get("job_id", "")
+        if job_id and job_id in JOBS and JOBS[job_id]["status"] == "done":
+            transcript = JOBS[job_id]["result"].get("text", "")
+    if not transcript:
+        return jsonify({"error": "Missing transcript or job_id"}), 400
+
+    try:
+        mindmap = ai.generate_mindmap(transcript)
+        return jsonify({"success": True, **mindmap})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/ai/qa", methods=["POST"])
+def ai_qa():
+    """Answer a question about a video transcript.
+
+    Body: {"transcript": "...", "question": "..."}  or  {"job_id": "abc123", "question": "..."}
+    """
+    if not ai.is_configured():
+        return jsonify({"error": "AI features not configured"}), 503
+
+    data = request.get_json(silent=True) or {}
+    transcript = data.get("transcript", "")
+    question = data.get("question", "").strip()
+
+    if not transcript:
+        job_id = data.get("job_id", "")
+        if job_id and job_id in JOBS and JOBS[job_id]["status"] == "done":
+            transcript = JOBS[job_id]["result"].get("text", "")
+    if not transcript:
+        return jsonify({"error": "Missing transcript or job_id"}), 400
+    if not question:
+        return jsonify({"error": "Missing question"}), 400
+
+    # Pro/team entitlement check
+    user = auth.current_user()
+    tier = "free"
+    if user:
+        u = db.get_user(user["google_id"])
+        if u:
+            tier = u.get("tier", "free")
+
+    if tier == "free":
+        return jsonify({
+            "error": "AI Q&A is a Pro feature. Upgrade to Pro to unlock.",
+            "code": "pro_required",
+        }), 402
+
+    try:
+        result = ai.ask_question(transcript, question)
+        return jsonify({"success": True, **result})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 
 if __name__ == "__main__":
