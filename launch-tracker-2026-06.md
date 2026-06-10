@@ -18,7 +18,7 @@
 | 2026-06-10 | SEO 提交 | Bing IndexNow 推 18 URL | ✅ DONE |
 | 2026-06-10 | SEO 提交 | Bing sitemap 重提 | ⏳ 进行中 |
 | 2026-06-10 | Ops 准备 | 8 目录提交包（packet） | ✅ DONE (`seo-submission-packet-2026-06-10.md`) |
-| 2026-06-10 | Ops Day 0 | 8 个 AI 工具目录提交 | ⏸️ PENDING（packet 就绪，俊哥执行中） |
+| 2026-06-10 | Ops Day 0 | 8 个 AI 工具目录提交 | ❌ **全付费墙**（toolify $99 / TAAFT $300 / aitools.fyi Submission Fee / futurepedia $247-497 / toolpilot + topai + 1000aicollections + aiwith.me 也都付费）。**Plan B 启动**：转 IndieHackers / Reddit / HN / X 真免费渠道 |
 | Day +1-3 | Ops 监控 | GSC/GA4/支付后台/Workers error | ⏸️ PENDING |
 | Day +3-7 | Ops 社区 | Reddit r/sideproject + HN | ⏸️ PENDING (视情况) |
 | Day +7-14 | Ops 周刊 | Ben's Bites / TLDR AI 投稿 | ⏸️ PENDING |
@@ -28,36 +28,36 @@
 
 ## 1. 目录提交记录 (Day 0)
 
-> **完整提交包**: `seo-submission-packet-2026-06-10.md`（含通用资料 + 每目录步骤 + UTM 表 + 提交后追踪表）
-> **总预估时间**: 30 分钟（8 个目录 × 2-5 分钟）
+**完整提交包**: `seo-submission-packet-2026-06-10.md`（含通用资料 + 每目录步骤 + UTM 表 + 提交后追踪表）
+
+**🚨 2026-06-10 战况**：8 个目录**全部付费墙**（$99 ~ $497），packet 的"8 目录"策略彻底过时。**改走 Plan B：真免费渠道**（见 §2 社区发布记录 + `cold-start-social-posts-2026-06-10.md` 文案）
 
 | # | 目录 | URL | UTM | 提交时间 | 审核状态 | 收录状态 | 备注 |
 |---|---|---|---|---|---|---|---|
-| 1 | toolify.ai | https://toolify.ai/submit | ?utm_source=toolify | TBD | TBD | TBD | URL-only 提交 |
-| 2 | theresanaiforthat.com | https://theresanaiforthat.com/submit | ?utm_source=theresanaiforthat | TBD | TBD | TBD | 详细表单 |
-| 3 | aitools.fyi | https://aitools.fyi/submit | ?utm_source=aitools_fyi | TBD | TBD | TBD | URL + 邮箱 |
-| 4 | futurepedia.io | https://www.futurepedia.io/submit-tool | ?utm_source=futurepedia | TBD | TBD | TBD | 需注册 |
-| 5 | toolpilot.ai | https://www.toolpilot.ai/submit | ?utm_source=toolpilot | TBD | TBD | TBD | |
-| 6 | topai.tools | https://www.topai.tools/submit | ?utm_source=topai | TBD | TBD | TBD | |
-| 7 | 1000aicollections | https://1000aicollections.com/submit | ?utm_source=top100aitools | TBD | TBD | TBD | 国内，中文描述 |
-| 8 | aiwith.me | https://aiwith.me/submit | ?utm_source=aiwith | TBD | TBD | TBD | 国内，中文 |
+| 1 | toolify.ai | https://toolify.ai/submit | ?utm_source=toolify | SKIP | SKIP | SKIP | $99 加急 + 免费档无提交入口 |
+| 2 | theresanaiforthat.com | https://theresanaiforthat.com/submit | ?utm_source=theresanaiforthat | SKIP | SKIP | SKIP | $300 PPC bonus + 免费档靠爬虫 |
+| 3 | aitools.fyi | https://aitools.fyi/submit | ?utm_source=aitools_fyi | SKIP | SKIP | SKIP | "Boost My Tool Submission" 付费服务 |
+| 4 | futurepedia.io | https://www.futurepedia.io/submit-tool | ?utm_source=futurepedia | SKIP | SKIP | SKIP | $247 Basic / $497 Verified |
+| 5 | toolpilot.ai | https://www.toolpilot.ai/submit | ?utm_source=toolpilot | SKIP | SKIP | SKIP | 付费墙（具体价格未看） |
+| 6 | topai.tools | https://www.topai.tools/submit | ?utm_source=topai | SKIP | SKIP | SKIP | 付费墙（具体价格未看） |
+| 7 | 1000aicollections | https://1000aicollections.com/submit | ?utm_source=top100aitools | SKIP | SKIP | SKIP | 付费墙（具体价格未看） |
+| 8 | aiwith.me | https://aiwith.me/submit | ?utm_source=aiwith | SKIP | SKIP | SKIP | 付费墙（具体价格未看） |
 
-**填写规范**:
-- 提交时间: YYYY-MM-DD HH:MM (本地时区)
-- 审核状态: pending / approved / rejected / not-applicable
-- 收录状态: indexed / not-indexed / not-checked
-- 备注: 审核反馈、被拒原因、收录的页面 URL
+**🚨 经验教训**：2026 AI 工具目录集体收费化（$99 ~ $500 区间），"免费批量提交"是传说。下次做同类项目优先 IndieHackers / Reddit / HN / X 等真免费渠道。
 
 ---
 
-## 2. 社区发布记录
+## 2. 社区发布记录（Plan B 真免费渠道，替代 8 目录）
 
-| # | 平台 | URL | 类型 | 提交时间 | 状态 | 评论数 | 流量 |
-|---|---|---|---|---|---|---|---|
-| - | r/sideproject | TBD | Show HN style | TBD | TBD | - | - |
-| - | r/AItools | TBD | Show HN style | TBD | TBD | - | - |
-| - | Hacker News | TBD | Show HN | TBD | TBD | - | - |
-| - | X / Twitter | TBD | 个人号 | TBD | TBD | - | - |
+> **完整文案**: `cold-start-social-posts-2026-06-10.md`（4 个版本：r/sideproject / r/AItools / Show HN / X 推串）
+
+| # | 平台 | URL | 类型 | UTM | 提交时间 | 状态 | 评论数 | 流量 |
+|---|---|---|---|---|---|---|---|---|
+| B1 | IndieHackers | https://www.indiehackers.com/post/new | 真实故事 | ?utm_source=indiehackers | TBD | TBD | - | - |
+| B2 | r/sideproject | https://www.reddit.com/r/SideProject/submit | Show HN style | ?utm_source=reddit | TBD | TBD | - | - |
+| B3 | r/AItools | https://www.reddit.com/r/AItools/submit | Show HN style | ?utm_source=reddit | TBD | TBD | - | - |
+| B4 | Hacker News | https://news.ycombinator.com/showhn.html | Show HN | ?utm_source=hackernews | TBD | TBD | - | - |
+| B5 | X / Twitter | https://twitter.com/compose/tweet | 5 条推串 | ?utm_source=x | TBD | TBD | - | - |
 
 ---
 

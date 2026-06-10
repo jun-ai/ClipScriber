@@ -1,8 +1,9 @@
 # ClipScriber — Next Steps
 
-> **上次更新时间：2026-06-09 中午**  
-> 本次会话把 **Lemon Squeezy（第三支付通道）** 从无到有做完 + 真测试了一笔支付。  
-> 所有 LS 代码 commit `cd08434`（473 行新增），包括一次 webhook ID 不匹配的真 bug 修复。
+> **上次更新时间：2026-06-10 下午**
+> 本次会话把 **AI features（MiniMax-M3 三件套）+ Day 0 冷启动** 全部解锁。
+> 3 个 commit 入仓：`c10b6cb`（AI 代码）/`f0e0783`（归档两份 ops 报告）/`fb97f67`（Day 0 提交指南）。
+> launch-asset-pack 的 HOLD 解除——SEO P0 6 路由验证通过、OG 图/Logo/Favicon 全部就位、8 目录提交指南 cold-start-submission-guide-2026-06-10.md 已备齐，俊哥手动提交（40 分钟）即可开闸。
 >
 > ⚠️ 2026-06-06 俊哥拍板：**暂不处理 Pro→Team 补差价 + 退款流程**——升级场景少，MVP 阶段不值得为此搞 Creem 第 3 个产品和 refund webhook。等真有人要退款或嫌差价大再说。
 
@@ -21,50 +22,82 @@
 | **PayPal webhook** | ✅ **2026-06-09 完成** — 8 个测试场景通过，**待手动配置 PAYPAL_WEBHOOK_ID** |
 | Frontend (sign in / user menu / 3 通道支付按钮) | ✅ 已部署，pricing 页动态隐藏未配置通道 |
 | /privacy / /terms 法律页 | ✅ Creem KYC 要求，已上线 |
-| SQLite 测试数据 | ✅ **2026-06-09 已清理**（11 用户→1，12 orders→5） |
+| SQLite 测试数据 | ✅ **2026-06-09 已清理**（11 用户→1，12 orders→5）|
+| **AI features (MiniMax-M3)** | ✅ **2026-06-10 完成** — chapters / mindmap / Q&A 三件套，Q&A 限 Pro+ |
+| **6 个 SEO P0 路由** | ✅ **2026-06-10 验证通过** — 实测 /transcribe-youtube/twitter/facebook/linkedin + /blog + /tools 全部 200 + 真实内容（commit `6537abc` 当天已修）|
+| **Day 0 冷启动** | 🟡 **2026-06-10 解锁** — 提交指南 `cold-start-submission-guide-2026-06-10.md` 备齐，俊哥正在提交 8 目录 |
 | README + Skill 文档 | ✅，LS 技术坑已写进 skill reference |
 
 ## 最近 5 个 commit
 
 ```
-6dc945c Add PayPal webhook handler for PAYMENT.CAPTURE.COMPLETED ← 今天
-cd08434 Add Lemon Squeezy (3rd payment provider) integration ← 今天
-939b9d9 docs: update NEXT_STEPS.md — LS done, prioritize KYC check + DB cleanup
-9813ee1 Add last_payment_at column (A4) — distinguish first-upgrade from renewal
-5b1a24f Security: redact sensitive query params from werkzeug access log
+fb97f67 docs: Day 0 cold-start submission guide (8 directories, 40 min) ← 今天
+f0e0783 docs: archive 2026-06-09 launch-asset-pack + seo-launch-report ← 今天
+c10b6cb feat: add MiniMax-M3 AI features (chapters, mindmap, Q&A) ← 今天
+665895d Ops: 8-directory submission packet + tracker update
+ff37e78 SEO submission prep: IndexNow endpoint + GSC/Bing verification meta
 ```
 
-## ✅ 今天（2026-06-09）做完的事
+## ✅ 今天（2026-06-10）做完的事
 
-1. **Lemon Squeezy 后端模块** `backend/lemonsqueezy.py`（312 行）— 仿 Creem 的 redirect 模式
-2. **2 个新路由**：`POST /api/lemonsqueezy/create-checkout` + `POST /api/lemonsqueezy/webhook`
-3. **DB schema 迁移**：`orders` 表加 `ls_checkout_id` 列（带 unique index）
-4. **3 个新 db 函数**：`create_ls_order` / `get_order_by_ls_id` / `mark_ls_order_completed` + 2 个 webhook 助手
-5. **前端按钮**：pricing 页加柠檬黄 LS 按钮 + 动态显示逻辑支持 3 个 provider
-6. **修了一个真 bug**：LS webhook 发的 `data.id` 是 **order id（数字 "8642452"）**，不是 create-checkout 时存的 **checkout id（UUID）**。修复 = webhook handler 按 `meta.custom_data.google_id + plan_id` 反查 pending 订单
-7. **真测试一笔**：俊哥用测试卡 4242 付了 ¥58，order id=12 进库，tier 升 pro，last_payment_at 设好
-8. **Worker 部署**：clipscriber.com /pricing 现在显示 3 个按钮（PayPal + Creem + LS）
-9. **LS 技术坑写进 skill**：新建 `references/lemonsqueezy-integration-pitfalls.md`（5 个真坑）
-10. **DB 测试数据清理**：11 用户→1，12 orders→5，备份 `data/clipscriber.db.bak-20260609-125915`
-11. **PayPal webhook 端点** `POST /api/paypal/webhook`（commit `6dc945c`，8 个测试场景全过）：
-    - Asymmetric 验签（调 PayPal `/v1/notifications/verify-webhook-signature`）
-    - 两级匹配：`supplementary_data.related_ids.order_id` → fallback `custom_id`
-    - 幂等：已 completed 的订单 noop，不覆盖 `last_payment_at`
-12. **`db.get_user` bug 修复**：现在也返回 `last_payment_at` 字段（之前漏了）
+1. **AI features 三件套（MiniMax-M3）** — commit `c10b6cb`（+255 行）
+   - 新模块 `backend/ai.py`（155 行）：OpenAI 兼容客户端 + `_extract_json()` 处理 M3 思维链前导输出
+   - 3 个新路由：`POST /api/ai/{chapters,mindmap,qa}`（Q&A 限 Pro+，free 返 402 `pro_required`）
+   - `DAILY_LIMIT` 从 2 调到 5（Free tier 配额放宽）
+   - `MINIMAX_API_KEY` 走 `.env`（systemd EnvironmentFile，**no quotes**）
+   - `/api/health` 加 `ai_configured` 字段
+2. **SEO P0 6 路由 audit** — 全部 200 + 真实内容
+   - 实测 `/transcribe-{youtube,twitter,facebook,linkedin}` + `/blog` + `/tools`
+   - 每路由的 title/h1/canonical/features 全部路由特定（diff 首页 ≠ fallback）
+   - commit `6537abc` 当天已修，本次只是确认状态
+3. **2 份 ops 报告归档** — commit `f0e0783`
+   - `launch-asset-pack-2026-06-09.md`（Day 0-14 渠道计划 + UTM 表 + copy 块）
+   - `seo-launch-report-2026-06-09.md`（CONDITIONAL_GO 当时的 audit 报告）
+4. **Day 0 提交指南** — commit `fb97f67`（173 行 markdown）
+   - `cold-start-submission-guide-2026-06-10.md` — 8 目录逐一填写说明 + 通用 copy 块 + UTM 链接 + 提交后监控 checklist
+5. **launch-asset-pack HOLD 解除**
+   - 解锁条件全部 ✅：SEO / OG / Logo / Copy / UTM
+   - 仅剩 ⏳ 创始人头像 + 5 张产品截图 + 30s demo（**Day 14+ PH 才用**）
+6. **8 目录铺开尝试 → 全付费墙**（教训已记入 launch-tracker）
+   - 战况: toolify $99 / TAAFT $300 / aitools.fyi Submission Fee / futurepedia $247-497 / toolpilot+topai+1000aicollections+aiwith.me 也都付费
+   - **决策**: 放弃目录路线,转 Plan B 真免费渠道（IndieHackers / Reddit / HN / X）
+   - **教训**: 2026 AI 工具目录集体收费化,"免费批量提交"是传说,下次优先 Reddit/HN/IH
 
 ## ⏰ 下次要做的事（按优先级）
 
-### 1. 确认 LS KYC 状态（先看）
+### 1. 🟡 Day 0 冷启动（**俊哥正在做**，40 分钟）
+按 `cold-start-submission-guide-2026-06-10.md` 提交 8 目录：
+- toolify.ai / theresanaiforthat.com / aitools.fyi / futurepedia.io / toolpilot.ai / topai.tools / 1000aicollections.com / aiwith.me
+- 提交完一个就标记，完事喊我接手 Day 1-3 监控
+
+### 2. 🟡 Day 1-3 监控（提交完我接手）
+- 每天查 GSC + Bing Webmaster 索引数、CTR、错误
+- 8 个目录里手动搜 "ClipScriber"，记录收录时间
+- GA4 看每个 utm_source 的独立访客 + 跳出率
+- 关注 `support@clipscriber.com` 有没有目录引来的用户问询
+
+### 3. 🟢 Day 3 社媒文案（**草稿已就绪**，等俊哥 review）
+`cold-start-social-posts-2026-06-10.md` — 含 r/sideproject / r/AItools / Show HN / X 4 个版本。俊哥 review 后挑 1-2 个 Day 3 周末发。
+
+### 4. 🟢 Day 7+ 周刊投稿（视情况）
+- Ben's Bites / The Rundown AI / TLDR AI 的 150 字模板在 `launch-asset-pack-2026-06-09.md` §6 Day 7-14
+
+### 5. 🔵 Day 14+ Product Hunt 准备（不急）
+- 真人头像 + 5 张产品截图 + 30s demo video
+- PH 平台"Coming Soon"页提前 7 天挂
+
+### 6. 确认 LS KYC 状态（**俊哥说先不管**）
 
 LS KYC 2026-06-08 提交（当时 UI 403 但 backend 显示 in_review）。24-48h 应有结果。
+**2026-06-10 俊哥拍板：先不管 Day 0 启动优先。** LS KYC 复查延后到 Day 3+ 监控顺带做。
 
 **怎么查：**
 1. 浏览器登录 lemonsqueezy.com Dashboard
 2. 看右上角头像 → Settings → Store activation
-3. 如果显示 "Activated" → 可以切 live（见步骤 3）
+3. 如果显示 "Activated" → 可以切 live（见下方"切 LS 到 Live"）
 4. 如果还是 "Pending" → 等
 
-### 2. 清理 SQLite 测试数据（建议做，5 分钟）
+### 7. 清理 SQLite 测试数据（**2026-06-09 已完成**，划掉）
 
 DB 里 11 个 dev 用户 + 5 个 Creem expired orders + 1 个 PayPal expired：
 
