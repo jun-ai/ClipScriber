@@ -711,9 +711,9 @@ function renderScripts() {
 
     // ---------- Hide payment buttons for unconfigured providers ----------
     // The pricing page renders 4 buttons (PayPal + Creem × Pro/Team). For
-    // each provider, hit /api/health and hide that provider's buttons if not
-    // configured. If only one is configured, promote it to the primary
-    // gradient style. If neither, show a "coming soon" message.
+    // each provider, hit /health (Flask backend) and hide that provider's
+    // buttons if not configured. If only one is configured, promote it to
+    // the primary gradient style. If neither, show a "coming soon" message.
     (function applyProviderVisibility() {
       const containers = document.querySelectorAll('[data-pricing-buttons]');
       if (!containers.length) return;
