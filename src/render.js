@@ -6,27 +6,27 @@ const SITE = 'https://clipscriber.com';
 // Build the shared CSS + scripts
 const SHARED_CSS = `
   :root {
-    --bg: #0d1326;
-    --surface: #141b35;
-    --surface-elevated: #1e2649;
-    --text: #f0f3ff;
-    --text-muted: #a0aac8;
-    --primary: #4a94f8;
-    --accent: #a78bfa;
+    --bg: #0D1117;
+    --surface: #161B22;
+    --surface-elevated: #1C2333;
+    --text: #E6EDF3;
+    --text-muted: #8B949E;
+    --primary: #00D4AA;
+    --accent: #FFA726;
     --border: rgba(255,255,255,0.08);
     --radius: 12px;
     --radius-lg: 20px;
-    --shadow-glow: 0 0 32px rgba(74, 148, 248, 0.15);
+    --shadow-glow: 0 0 32px rgba(0, 212, 170, 0.15);
   }
 
   body {
-    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-    background-color: #0d1326;
-    /* Mesh gradient: 3 soft radial blobs for depth (taste-frontend rule 2) */
+    font-family: 'DM Sans', 'Source Sans 3', system-ui, -apple-system, sans-serif;
+    background-color: #0D1117;
+    /* Mesh gradient: 3 soft radial blobs for depth */
     background-image:
-      radial-gradient(at 12% 18%, rgba(74, 148, 248, 0.14) 0px, transparent 50%),
-      radial-gradient(at 88% 12%, rgba(167, 139, 250, 0.10) 0px, transparent 50%),
-      radial-gradient(at 50% 95%, rgba(74, 148, 248, 0.08) 0px, transparent 60%);
+      radial-gradient(at 12% 18%, rgba(0, 212, 170, 0.10) 0px, transparent 50%),
+      radial-gradient(at 88% 12%, rgba(255, 167, 38, 0.08) 0px, transparent 50%),
+      radial-gradient(at 50% 95%, rgba(0, 212, 170, 0.06) 0px, transparent 60%);
     background-attachment: fixed;
   }
   body::before {
@@ -40,15 +40,14 @@ const SHARED_CSS = `
   /* Make sure main content sits above the noise overlay */
   main, nav, footer, #tool, section { position: relative; z-index: 2; }
   h1, h2, h3, .display {
-    /* Custom display font (ui-ux-pro-max rule 3 — type pair) */
-    font-family: 'Inter Tight', 'Inter', system-ui, sans-serif;
+    /* Custom display font */
+    font-family: 'DM Sans', system-ui, sans-serif;
     letter-spacing: -0.02em;
-    font-feature-settings: 'cv11', 'ss01';
   }
   h1 { letter-spacing: -0.035em; }
 
-  .gradient-text { background: linear-gradient(135deg, #4a94f8, #a78bfa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-  .gradient-bg { background: linear-gradient(135deg, #4a94f8, #a78bfa); }
+  .gradient-text { background: linear-gradient(135deg, #00D4AA, #FFA726); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .gradient-bg { background: linear-gradient(135deg, #00D4AA, #00B894); }
 
   /* Feature / pricing card hover (taste-frontend rule 3) */
   .lift-card {
@@ -73,7 +72,7 @@ const SHARED_CSS = `
   button:focus-visible, a:focus-visible { outline-offset: 3px; }
 
   /* Brand selection color (taste-frontend rule 5 — small detail) */
-  ::selection { background: var(--primary); color: #0d1326; }
+  ::selection { background: var(--primary); color: #0D1117; }
 
   /* Toast (replaces alert() — impeccable rule 6) */
   .toast {
@@ -147,7 +146,7 @@ const SHARED_CSS = `
 `;
 
 // Shared head (Tailwind, meta tags, favicon, etc.)
-function renderHead(page) {
+function renderHead(page, opts = {}) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -155,16 +154,18 @@ function renderHead(page) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${page.title}</title>
   <meta name="description" content="${page.description}">
-  <link rel="canonical" href="${SITE}${currentPath()}">
+  ${opts.noindex ? '<meta name="robots" content="noindex,nofollow">' : ''}
+  ${opts.noCanonical ? '' : `<link rel="canonical" href="${SITE}${currentPath()}">`}
 
-  <!-- Favicon (impeccable rule 1 — branding) -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'><stop offset='0%25' stop-color='%234a94f8'/><stop offset='100%25' stop-color='%23a78bfa'/></linearGradient></defs><rect width='32' height='32' rx='8' fill='url(%23g)'/><path d='M12 10v12M12 16h8M20 10v12' stroke='white' stroke-width='2.5' stroke-linecap='round'/></svg>">
-  <link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><defs><linearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'><stop offset='0%25' stop-color='%234a94f8'/><stop offset='100%25' stop-color='%23a78bfa'/></linearGradient></defs><rect width='180' height='180' rx='40' fill='url(%23g)'/><path d='M65 55v70M65 90h50M115 55v70' stroke='white' stroke-width='14' stroke-linecap='round'/></svg>">
+  <!-- Favicon -->
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 
   <!-- Fonts (ui-ux-pro-max rule 3 — type pair) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700;800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
   <!-- Open Graph -->
   <meta property="og:title" content="${page.title}">
@@ -172,11 +173,16 @@ function renderHead(page) {
   <meta property="og:type" content="website">
   <meta property="og:url" content="${SITE}${currentPath()}">
   <meta property="og:site_name" content="ClipScriber">
+  <meta property="og:image" content="${SITE}/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ClipScriber — Transcribe Video to Text">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${page.title}">
   <meta name="twitter:description" content="${page.description}">
+  <meta name="twitter:image" content="${SITE}/og-image.png">
 
   <!-- JSON-LD -->
   <script type="application/ld+json">
@@ -336,7 +342,21 @@ function renderTool() {
           <button onclick="copyText()" class="text-sm text-brand-400 hover:text-brand-300 transition">Copy</button>
         </div>
       </div>
-      <div id="transcriptionText" class="text-gray-200 leading-relaxed whitespace-pre-wrap"></div>
+      <div id="transcriptionText" class="text-gray-200 leading-relaxed whitespace-pre-wrap mb-6"></div>
+
+      <!-- AI Features -->
+      <div class="border-t border-brand-700 pt-4 mt-4">
+        <h4 class="text-xs uppercase tracking-wider text-gray-500 mb-3">AI Features</h4>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="generateChapters()" id="btnChapters" class="text-sm px-4 py-2 rounded-lg bg-brand-900 border border-brand-700 text-gray-300 hover:border-emerald-500 hover:text-emerald-300 transition disabled:opacity-50">📑 AI Chapters</button>
+          <button onclick="generateMindmap()" id="btnMindmap" class="text-sm px-4 py-2 rounded-lg bg-brand-900 border border-brand-700 text-gray-300 hover:border-emerald-500 hover:text-emerald-300 transition disabled:opacity-50">🧠 Mind Map</button>
+          <div class="flex gap-2 flex-1 min-w-[200px]">
+            <input id="aiQuestion" type="text" placeholder="Ask about this video..." class="flex-1 bg-brand-900 border border-brand-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 disabled:opacity-50">
+            <button onclick="askQuestion()" id="btnQa" class="text-sm px-4 py-2 rounded-lg bg-brand-900 border border-brand-700 text-gray-300 hover:border-emerald-500 hover:text-emerald-300 transition disabled:opacity-50">💬 Ask</button>
+          </div>
+        </div>
+        <div id="aiResult" class="hidden mt-4"></div>
+      </div>
     </div>
     <div id="error" class="hidden bg-red-900/20 border border-red-800 rounded-xl p-6 text-left mt-6">
       <p class="text-red-400 font-medium" id="errorText"></p>
@@ -407,54 +427,41 @@ function renderHowItWorks() {
 // Pricing section (for /pricing)
 function renderPricing() {
   return `
-  <section class="max-w-6xl mx-auto px-4 py-20">
-    <div class="grid md:grid-cols-3 gap-8">
+  <section class="max-w-4xl mx-auto px-4 py-20">
+    <div class="grid md:grid-cols-2 gap-8">
       <div class="fade-in lift-card bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
         <h3 class="text-2xl font-bold mb-2">Free</h3>
         <div class="text-4xl font-extrabold mb-6">$0<span class="text-base font-normal text-gray-400">/forever</span></div>
         <ul class="space-y-3 text-gray-300 mb-8">
-          <li>✅ 2 transcriptions per day</li>
-          <li>✅ Up to 30 min per video</li>
+          <li>✅ 5 transcriptions per month</li>
+          <li>✅ AI Chapters (5/month)</li>
+          <li>✅ AI Mind Maps (1/month)</li>
+          <li>✅ TXT export</li>
           <li>✅ 100+ languages</li>
-          <li>✅ Copy to clipboard</li>
         </ul>
-        <a href="/" class="block text-center bg-brand-800 hover:bg-brand-700 px-6 py-3 rounded-lg font-semibold transition">Get Started</a>
+        <a href="/" class="block text-center bg-brand-800 hover:bg-brand-700 px-6 py-3 rounded-lg font-semibold transition">Start Free</a>
       </div>
-      <div class="fade-in lift-card bg-brand-900/30 border-2 border-brand-500 rounded-2xl p-8 relative">
-        <div class="absolute -top-3 left-1/2 -translate-x-1/2 gradient-bg text-xs font-bold px-3 py-1 rounded-full shadow-lg">MOST POPULAR</div>
+      <div class="fade-in lift-card bg-brand-900/30 border-2 border-emerald-500 rounded-2xl p-8 relative">
+        <div class="absolute -top-3 left-1/2 -translate-x-1/2 gradient-bg text-xs font-bold px-3 py-1 rounded-full shadow-lg">BEST VALUE</div>
         <h3 class="text-2xl font-bold mb-2">Pro</h3>
-        <div class="text-4xl font-extrabold mb-6">$8<span class="text-base font-normal text-gray-400">/month</span></div>
+        <div class="text-4xl font-extrabold mb-6">$9.99<span class="text-base font-normal text-gray-400">/month</span></div>
         <ul class="space-y-3 text-gray-300 mb-8">
           <li>✅ Unlimited transcriptions</li>
-          <li>✅ Up to 3 hours per video</li>
-          <li>✅ SRT subtitle export</li>
-          <li>✅ Priority speed (5x faster)</li>
-          <li>✅ No ads, ever</li>
+          <li>✅ Unlimited AI Chapters</li>
+          <li>✅ Unlimited AI Mind Maps</li>
+          <li>✅ 50 AI Q&A / month</li>
+          <li>✅ TXT + SRT + Word export</li>
+          <li>✅ No watermarks</li>
+          <li>✅ 3-day free trial</li>
         </ul>
         <div class="space-y-2" data-pricing-buttons>
-          <button data-provider="paypal" onclick="buyPlan('pro', 'paypal')" class="provider-btn block w-full text-center gradient-bg px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition">PayPal</button>
-          <button data-provider="creem" onclick="buyPlan('pro', 'creem')" class="provider-btn block w-full text-center bg-emerald-600 hover:bg-emerald-500 px-6 py-3 rounded-lg font-semibold transition">Creem</button>
-          <button data-provider="lemonsqueezy" onclick="buyPlan('pro', 'lemonsqueezy')" class="provider-btn block w-full text-center bg-amber-500 hover:bg-amber-400 text-black px-6 py-3 rounded-lg font-semibold transition">Lemon Squeezy</button>
-        </div>
-      </div>
-      <div class="fade-in lift-card bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
-        <h3 class="text-2xl font-bold mb-2">Team</h3>
-        <div class="text-4xl font-extrabold mb-6">$20<span class="text-base font-normal text-gray-400">/month</span></div>
-        <ul class="space-y-3 text-gray-300 mb-8">
-          <li>✅ Everything in Pro</li>
-          <li>✅ 5 team seats included</li>
-          <li>✅ Shared transcription history</li>
-          <li>✅ API access (10K calls/mo)</li>
-          <li>✅ Priority support</li>
-        </ul>
-        <div class="space-y-2" data-pricing-buttons>
-          <button data-provider="paypal" onclick="buyPlan('team', 'paypal')" class="provider-btn block w-full text-center bg-brand-800 hover:bg-brand-700 px-6 py-3 rounded-lg font-semibold transition">PayPal</button>
-          <button data-provider="creem" onclick="buyPlan('team', 'creem')" class="provider-btn block w-full text-center bg-emerald-600 hover:bg-emerald-500 px-6 py-3 rounded-lg font-semibold transition">Creem</button>
-          <button data-provider="lemonsqueezy" onclick="buyPlan('team', 'lemonsqueezy')" class="provider-btn block w-full text-center bg-amber-500 hover:bg-amber-400 text-black px-6 py-3 rounded-lg font-semibold transition">Lemon Squeezy</button>
+          <button data-provider="paypal" onclick="buyPlan('pro', 'paypal')" class="provider-btn block w-full text-center gradient-bg px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition">Pay with PayPal</button>
+          <button data-provider="creem" onclick="buyPlan('pro', 'creem')" class="provider-btn block w-full text-center bg-emerald-600 hover:bg-emerald-500 px-6 py-3 rounded-lg font-semibold transition">Pay with Creem</button>
+          <button data-provider="lemonsqueezy" onclick="buyPlan('pro', 'lemonsqueezy')" class="provider-btn block w-full text-center bg-amber-500 hover:bg-amber-400 text-black px-6 py-3 rounded-lg font-semibold transition">Pay with Lemon Squeezy</button>
         </div>
       </div>
     </div>
-    <p class="text-center text-gray-500 text-sm mt-8">Sign in with Google to purchase. Cancel anytime. No subscriptions — one-time monthly payment. PayPal or Creem (card, Google Pay, Alipay).</p>
+    <p class="text-center text-gray-500 text-sm mt-8">Sign in with Google to purchase. Cancel anytime — no subscriptions, one-time monthly payment. PayPal, Creem (card, Google Pay, Alipay), or Lemon Squeezy.</p>
   </section>
   `;
 }
@@ -496,6 +503,23 @@ function renderFAQ(page) {
       { q: 'Are the videos really watermark-free?', a: 'Yes! Our downloader extracts the original video file before TikTok adds the watermark logo. You get the clean version.' },
       { q: 'What quality are the downloads?', a: 'HD quality (720p or 1080p depending on the source video). No compression, no quality loss.' },
     ],
+    '/transcribe-youtube': [
+      { q: 'Can I transcribe long YouTube lectures?', a: 'Yes — Shorts and regular videos are unlimited on Free. Lectures over 30 minutes work best on Pro, where there is no length cap.' },
+      { q: 'Does it work with YouTube Shorts?', a: 'Yes, Shorts, regular videos, YouTube Music, and VOD-archived live streams all work. Auto-detects language and includes timestamps.' },
+      { q: 'Can I download the result as SRT subtitles?', a: 'SRT export is included on Pro. On Free, copy the timestamped text and paste into any subtitle editor (Subtitle Edit, Aegisub).' },
+    ],
+    '/transcribe-twitter': [
+      { q: 'Does this work with X / Twitter Spaces?', a: 'Yes — Spaces that have been archived to a recording are supported. Live Spaces are not (no public audio source yet).' },
+      { q: 'How long of a Twitter video can I transcribe?', a: 'Free plan handles clips up to 3 minutes (covers 95% of tweets). Pro has no length cap and processes long Spaces recordings.' },
+    ],
+    '/transcribe-facebook': [
+      { q: 'Does this work with private Facebook videos?', a: 'No — only public videos are supported. We cannot access private posts or Friends-only content for privacy reasons.' },
+      { q: 'Can it transcribe Facebook Live recordings?', a: 'Yes — once a Live ends and Facebook archives it to the Watch tab, the recording is transcribable like any other public FB video.' },
+    ],
+    '/transcribe-linkedin': [
+      { q: 'Can I transcribe LinkedIn Learning courses?', a: 'No — LinkedIn Learning videos are behind a paywall and DRM-protected. We only support publicly accessible native LinkedIn video posts.' },
+      { q: 'Does it work with LinkedIn audio events?', a: 'Audio-only events are supported when the audio is publicly accessible. The transcript comes out as a clean article-style document.' },
+    ],
   };
 
   const pageFaqs = faqs[currentPath()] || [];
@@ -536,11 +560,16 @@ function renderFooter() {
         <div>© 2026 ClipScriber. All rights reserved.</div>
         <div class="flex gap-6">
           <a href="/transcribe-tiktok" class="hover:text-gray-300 transition">TikTok Transcription</a>
-          <a href="/tiktok-to-text" class="hover:text-gray-300 transition">TikTok to Text</a>
           <a href="/transcribe-instagram" class="hover:text-gray-300 transition">Instagram Reel to Text</a>
-          <a href="/youtube-to-text" class="hover:text-gray-300 transition">YouTube to Text</a>
+          <a href="/transcribe-youtube" class="hover:text-gray-300 transition">YouTube Transcription</a>
+          <a href="/transcribe-twitter" class="hover:text-gray-300 transition">Twitter (X) Transcription</a>
+          <a href="/transcribe-facebook" class="hover:text-gray-300 transition">Facebook Transcription</a>
+          <a href="/transcribe-linkedin" class="hover:text-gray-300 transition">LinkedIn Transcription</a>
+          <a href="/tiktok-to-mp3" class="hover:text-gray-300 transition">TikTok to MP3</a>
           <a href="/video-to-srt" class="hover:text-gray-300 transition">SRT Generator</a>
+          <a href="/tools" class="hover:text-gray-300 transition">All Tools</a>
           <a href="/pricing" class="hover:text-gray-300 transition">Pricing</a>
+          <a href="/blog" class="hover:text-gray-300 transition">Blog</a>
           <a href="/privacy" class="hover:text-gray-300 transition">Privacy</a>
           <a href="/terms" class="hover:text-gray-300 transition">Terms</a>
         </div>
@@ -1064,6 +1093,102 @@ function renderScripts() {
         setTimeout(() => btn.textContent = original, 2000);
       });
     }
+
+    // ---------- AI Features ----------
+    let _currentJobId = '';
+
+    function _getTranscription() {
+      // Try to get transcript from the result area — stored for AI API calls
+      return document.getElementById('transcriptionText').textContent || '';
+    }
+
+    async function generateChapters() {
+      const transcript = _getTranscription();
+      if (!transcript) { toast('No transcript available', 'error'); return; }
+      const btn = document.getElementById('btnChapters');
+      btn.disabled = true; btn.textContent = '⏳ Generating...';
+      const aiBox = document.getElementById('aiResult');
+      aiBox.classList.remove('hidden');
+      aiBox.innerHTML = '<div class="text-gray-400 text-sm">Generating AI chapters...</div>';
+      try {
+        const res = await fetch(API_BASE + '/api/ai/chapters', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ transcript: transcript }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        const chapters = data.chapters || [];
+        aiBox.innerHTML = '<h5 class="text-sm font-semibold text-emerald-300 mb-3">📑 AI Chapters</h5>' +
+          chapters.map(c => '<div class="bg-brand-950 border border-brand-800 rounded-lg p-3 mb-2"><span class="text-xs text-emerald-400 font-mono">' +
+            escapeHtml(c.timestamp) + '</span> <span class="font-medium text-white">' + escapeHtml(c.title) +
+            '</span><p class="text-xs text-gray-400 mt-1">' + escapeHtml(c.summary || '') + '</p></div>').join('');
+      } catch(e) {
+        aiBox.innerHTML = '<div class="text-red-400 text-sm">Chapters: ' + escapeHtml(e.message) + '</div>';
+      }
+      btn.disabled = false; btn.textContent = '📑 AI Chapters';
+    }
+
+    async function generateMindmap() {
+      const transcript = _getTranscription();
+      if (!transcript) { toast('No transcript available', 'error'); return; }
+      const btn = document.getElementById('btnMindmap');
+      btn.disabled = true; btn.textContent = '⏳ Generating...';
+      const aiBox = document.getElementById('aiResult');
+      aiBox.classList.remove('hidden');
+      aiBox.innerHTML = '<div class="text-gray-400 text-sm">Generating mind map...</div>';
+      try {
+        const res = await fetch(API_BASE + '/api/ai/mindmap', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ transcript: transcript }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        const mermaid = data.mermaid || 'mindmap\\n  root((Transcript))';
+        const title = data.title || 'Mind Map';
+        aiBox.innerHTML = '<h5 class="text-sm font-semibold text-emerald-300 mb-3">🧠 ' + escapeHtml(title) + '</h5>' +
+          '<div class="bg-brand-950 border border-brand-800 rounded-lg p-4 font-mono text-xs text-gray-300 whitespace-pre-wrap">' +
+          escapeHtml(mermaid) + '</div>' +
+          '<p class="text-xs text-gray-500 mt-2">Mermaid code — paste into <a href="https://mermaid.live" target="_blank" class="text-emerald-400 underline">mermaid.live</a> to visualize</p>';
+      } catch(e) {
+        aiBox.innerHTML = '<div class="text-red-400 text-sm">Mind Map: ' + escapeHtml(e.message) + '</div>';
+      }
+      btn.disabled = false; btn.textContent = '🧠 Mind Map';
+    }
+
+    async function askQuestion() {
+      const transcript = _getTranscription();
+      const question = document.getElementById('aiQuestion').value.trim();
+      if (!transcript) { toast('No transcript available', 'error'); return; }
+      if (!question) { toast('Type a question first', 'info'); return; }
+      const btn = document.getElementById('btnQa');
+      btn.disabled = true; btn.textContent = '⏳ ...';
+      const aiBox = document.getElementById('aiResult');
+      aiBox.classList.remove('hidden');
+      aiBox.innerHTML = '<div class="text-gray-400 text-sm">Thinking...</div>';
+      try {
+        const res = await fetch(API_BASE + '/api/ai/qa', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ transcript: transcript, question: question }),
+        });
+        const data = await res.json();
+        if (res.status === 402) {
+          aiBox.innerHTML = '<div class="bg-amber-900/30 border border-amber-700 rounded-lg p-4"><p class="text-amber-300 text-sm font-medium">🔒 ' +
+            escapeHtml(data.error) + '</p><a href="/pricing" class="inline-block mt-2 gradient-bg text-white px-4 py-2 rounded-lg text-sm font-semibold">Upgrade to Pro</a></div>';
+          btn.disabled = false; btn.textContent = '💬 Ask';
+          return;
+        }
+        if (!res.ok) throw new Error(data.error);
+        const confidence = data.confidence || 'medium';
+        const confColors = { high: 'text-green-400', medium: 'text-yellow-400', low: 'text-gray-400' };
+        aiBox.innerHTML = '<h5 class="text-sm font-semibold text-emerald-300 mb-2">💬 Answer</h5>' +
+          '<div class="bg-brand-950 border border-brand-800 rounded-lg p-4">' +
+          '<p class="text-sm text-gray-200 leading-relaxed">' + escapeHtml(data.answer || '(no answer)') + '</p>' +
+          '<p class="text-xs mt-2 ' + (confColors[confidence] || 'text-gray-400') + '">Confidence: ' + confidence + '</p></div>';
+      } catch(e) {
+        aiBox.innerHTML = '<div class="text-red-400 text-sm">Q&A: ' + escapeHtml(e.message) + '</div>';
+      }
+      btn.disabled = false; btn.textContent = '💬 Ask';
+    }
   </script>
 `;
 }
@@ -1139,4 +1264,40 @@ export function renderPage(path) {
     + renderScripts();
 }
 
-export { renderSitemap, renderRobots };
+// 404 page — friendly fallback for unknown paths.
+// Status code is set by the Worker; this only renders the HTML body.
+function renderNotFound(path) {
+  const page = {
+    title: '404 — Page Not Found | ClipScriber',
+    description: 'The page you are looking for does not exist. Try one of our popular tools below.',
+    h1: '404',
+    h2: 'Page not found',
+  };
+  // Escape path for safe display (defense in depth; should already be URL-decoded by URL.pathname)
+  const safePath = path.replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
+  const popular = [
+    { href: '/', label: 'Home' },
+    { href: '/tiktok-to-text', label: 'TikTok to Text' },
+    { href: '/youtube-to-text', label: 'YouTube to Text' },
+    { href: '/transcribe-instagram', label: 'Instagram Reel to Text' },
+    { href: '/video-to-srt', label: 'Video to SRT' },
+    { href: '/pricing', label: 'Pricing' },
+  ];
+  const links = popular.map(p =>
+    `      <a href="${p.href}" class="px-4 py-2 rounded-lg bg-surface border border-border hover:border-primary/40 transition text-sm">${p.label}</a>`
+  ).join('\n');
+  return renderHead(page, { noindex: true, noCanonical: true })
+    + renderHeader()
+    + `<main class="max-w-2xl mx-auto px-4 py-24 text-center">
+        <h1 class="text-7xl md:text-8xl font-extrabold gradient-text mb-4">404</h1>
+        <p class="text-xl text-gray-300 mb-2">This page doesn't exist.</p>
+        <p class="text-sm text-gray-500 mb-10 font-mono break-all">${safePath}</p>
+        <a href="/" class="inline-block px-6 py-3 rounded-lg gradient-bg text-black font-semibold hover:opacity-90 transition mb-12">Go to homepage</a>
+        <div class="flex flex-wrap gap-3 justify-center">
+${links}
+        </div>
+      </main>`
+    + renderFooter();
+}
+
+export { renderSitemap, renderRobots, renderNotFound };
