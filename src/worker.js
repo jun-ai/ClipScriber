@@ -33,7 +33,7 @@ export default {
 
     // Static assets (favicon.ico, og-image.png, etc.) — served from public/
     // via the [assets] binding declared in wrangler.toml.
-    if (path.match(/\.(png|ico|svg|jpg|jpeg|webp|gif|woff2?)$/i)) {
+    if (path.match(/\.(png|ico|svg|jpg|jpeg|webp|gif|woff2?|txt)$/i)) {
       return env.ASSETS.fetch(request);
     }
 
@@ -49,9 +49,15 @@ export default {
       return Response.json({ status: 'ok', role: 'page-renderer', backend: 'https://api.clipscriber.com' });
     }
 
+    // IndexNow submit — POST /api/indexnow with optional {urls: [...]}
+    // Indexes changed URLs in Bing/Yandex/DuckDuckGo within minutes.
+    if (path === '/api/indexnow' && request.method === 'POST') {
+      return handleIndexNow(request, env);
+    }
+
     // Known page routes
     if (PAGES[path]) {
-      return new Response(renderPage(path), {
+      return new Response(renderPage(path, env), {
         headers: { 'Content-Type': 'text/html; charset=utf-8' },
       });
     }
@@ -65,3 +71,52 @@ export default {
     });
   },
 };
+
+// IndexNow handler — POST /api/indexnow { urls: [...] } | { sitemap: true }
+// Pushes URLs to api.indexnow.org for instant indexing in Bing/Yandex/DuckDuckGo.
+// Key file is served from /<KEY>.txt via the public/ assets directory.
+async function handleIndexNow(request, env) {
+  const key = env.INDEXNOW_KEY;
+  if (!key) {
+    return Response.json({ error: 'INDEXNOW_KEY not configured' }, { status: 500 });
+  }
+  const host = 'clipscriber.com';
+  const keyLocation = `https://${host}/${key}.txt`;
+
+  let urls;
+  try {
+    const body = await request.json();
+    if (body.sitemap) {
+      // Build URL list from PAGES keys (same source as renderSitemap).
+      // Avoids self-fetch timeout (522) when Worker calls its own domain.
+      const paths = Object.keys(PAGES);
+      urls = paths.map(p => `https://${host}${p === '/' ? '/' : p}`);
+    } else if (Array.isArray(body.urls)) {
+      urls = body.urls;
+    } else if (typeof body.url === 'string') {
+      urls = [body.url];
+    }
+  } catch (e) {
+    return Response.json({ error: 'Invalid JSON body. Use { urls: [...] } or { url: "..." } or { sitemap: true }', detail: String(e) }, { status: 400 });
+  }
+
+  if (!urls || urls.length === 0) {
+    return Response.json({ error: 'No URLs to submit' }, { status: 400 });
+  }
+
+  // IndexNow limits each request to 10,000 URLs. Chunk if needed.
+  const CHUNK = 10000;
+  const results = [];
+  for (let i = 0; i < urls.length; i += CHUNK) {
+    const batch = urls.slice(i, i + CHUNK);
+    const payload = { host, key, keyLocation, urlList: batch };
+    const r = await fetch('https://api.indexnow.org/IndexNow', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    results.push({ batch: batch.length, status: r.status, ok: r.ok });
+  }
+
+  return Response.json({ submitted: urls.length, results });
+}

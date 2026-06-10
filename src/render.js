@@ -146,7 +146,9 @@ const SHARED_CSS = `
 `;
 
 // Shared head (Tailwind, meta tags, favicon, etc.)
-function renderHead(page, opts = {}) {
+function renderHead(page, opts = {}, env = {}) {
+  const googleVerify = env.GOOGLE_SITE_VERIFICATION || '';
+  const bingVerify = env.BING_SITE_VERIFICATION || '';
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -156,6 +158,8 @@ function renderHead(page, opts = {}) {
   <meta name="description" content="${page.description}">
   ${opts.noindex ? '<meta name="robots" content="noindex,nofollow">' : ''}
   ${opts.noCanonical ? '' : `<link rel="canonical" href="${SITE}${currentPath()}">`}
+  ${googleVerify ? `<meta name="google-site-verification" content="${googleVerify}">` : ''}
+  ${bingVerify ? `<meta name="msvalidate.01" content="${bingVerify}">` : ''}
 
   <!-- Favicon -->
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
@@ -1231,12 +1235,12 @@ function renderLegalContent(page) {
 }
 
 // Main render function
-export function renderPage(path) {
+export function renderPage(path, env = {}) {
   _currentPath = path;
   const page = PAGES[path] || PAGES['/'];
 
   if (page.isPricing) {
-    return renderHead(page)
+    return renderHead(page, {}, env)
       + renderHeader()
       + renderHero(page)
       + renderTool()
@@ -1246,13 +1250,13 @@ export function renderPage(path) {
   }
 
   if (page.isLegal) {
-    return renderHead(page)
+    return renderHead(page, {}, env)
       + renderHeader()
       + renderLegalContent(page)
       + renderFooter();
   }
 
-  return renderHead(page)
+  return renderHead(page, {}, env)
     + renderHeader()
     + renderHero(page)
     + renderTool()

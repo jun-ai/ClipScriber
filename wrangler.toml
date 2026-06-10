@@ -2,8 +2,20 @@ name = "clipscriber"
 main = "src/worker.js"
 compatibility_date = "2026-06-05"
 
+# SEO verification + IndexNow — fill in after submitting to GSC / Bing / IndexNow
+[vars]
+INDEXNOW_KEY = "JshRObz624Ncoh7g-kle3WsCQW6j5jiqAG7exZHk7RU"
+# GOOGLE_SITE_VERIFICATION = "fill-in-after-gsc-submission"
+# BING_SITE_VERIFICATION = "fill-in-after-bing-submission"
+
 [ai]
 binding = "AI"
+
+# Static assets (favicon, OG image, etc.) — served before any page route.
+# Drop files in ./public/ and wrangler deploys them automatically.
+[assets]
+directory = "./public/"
+binding = "ASSETS"
 
 # Use custom_domain approach (already deployed once, this restores it)
 routes = [
