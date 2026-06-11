@@ -16,9 +16,11 @@ capture-order endpoint is the fast-path UX; the webhook covers the
 on approve for one-time payments, but if our capture-order call fails,
 the user is left without an upgrade — the webhook fixes that).
 """
+import base64
 import json
 import logging
 import os
+import ssl
 import urllib.parse
 import urllib.request
 from urllib.error import HTTPError, URLError
@@ -191,6 +193,16 @@ def _verify_webhook_signature(raw_body: bytes) -> bool:
 
     Required env: PAYPAL_WEBHOOK_ID (the webhook ID assigned by PayPal when
     you registered the webhook in the dashboard).
+
+    CRITICAL — the `webhook_event` field of the verify request MUST be the
+    original PayPal-sent POST body bytes embedded as a nested JSON object.
+    We can't pass `json.dumps(parsed_event)` because Python's serializer
+    re-orders keys / re-formats numbers, breaking PayPal's CRC32 hash. We
+    can't pass it as a string either — the body becomes MALFORMED_REQUEST_JSON
+    (the schema wants a nested object). Only manual JSON construction works:
+    build the request body as bytes, splicing `raw_body` directly into the
+    `webhook_event` slot so the field's value is the exact same JSON object
+    PayPal originally signed.
     """
     if not PAYPAL_WEBHOOK_ID:
         logger.error("PayPal webhook hit but PAYPAL_WEBHOOK_ID is not set")
@@ -209,24 +221,46 @@ def _verify_webhook_signature(raw_body: bytes) -> bool:
         )
         return False
 
+    # Manually construct verify body: `webhook_event` is raw_body bytes,
+    # spliced as a nested JSON object. Top-level fields are JSON-escaped
+    # strings with compact separators (no whitespace).
+    verify_body_bytes = (
+        b'{"auth_algo":'        + json.dumps(auth_algo,        separators=(",", ":")).encode() +
+        b',"cert_url":'         + json.dumps(cert_url,         separators=(",", ":")).encode() +
+        b',"transmission_id":'  + json.dumps(transmission_id,  separators=(",", ":")).encode() +
+        b',"transmission_sig":' + json.dumps(transmission_sig, separators=(",", ":")).encode() +
+        b',"transmission_time":' + json.dumps(transmission_time, separators=(",", ":")).encode() +
+        b',"webhook_event":'    + raw_body +
+        b',"webhook_id":'       + json.dumps(PAYPAL_WEBHOOK_ID, separators=(",", ":")).encode() +
+        b'}'
+    )
+
+    # Get a fresh OAuth2 access token (inline so we can send raw verify body)
+    creds_b = base64.b64encode(f"{PAYPAL_CLIENT_ID}:{PAYPAL_SECRET}".encode()).decode()
+    tok_req = urllib.request.Request(
+        PAYPAL_BASE_URL + "/v1/oauth2/token",
+        data=b"grant_type=client_credentials",
+        headers={"Authorization": "Basic " + creds_b, "Content-Type": "application/x-www-form-urlencoded"},
+    )
     try:
-        event = json.loads(raw_body.decode("utf-8"))
-    except Exception as e:
-        logger.warning("PayPal webhook: invalid JSON: %s", e)
+        with urllib.request.urlopen(tok_req, timeout=10, context=ssl.create_default_context()) as r:
+            tok = json.loads(r.read())["access_token"]
+    except (URLError, HTTPError, Exception) as e:
+        logger.warning("PayPal webhook verify token fetch failed: %s", e)
         return False
 
-    verify_body = {
-        "auth_algo":        auth_algo,
-        "cert_url":         cert_url,
-        "transmission_id":  transmission_id,
-        "transmission_sig": transmission_sig,
-        "transmission_time": transmission_time,
-        "webhook_id":       PAYPAL_WEBHOOK_ID,
-        "webhook_event":    event,
-    }
-
+    verify_req = urllib.request.Request(
+        PAYPAL_BASE_URL + "/v1/notifications/verify-webhook-signature",
+        data=verify_body_bytes,
+        headers={
+            "Authorization": "Bearer " + tok,
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
     try:
-        result = _paypal_request("POST", "/v1/notifications/verify-webhook-signature", verify_body)
+        with urllib.request.urlopen(verify_req, timeout=15, context=ssl.create_default_context()) as r:
+            result = json.loads(r.read())
     except HTTPError as e:
         body = e.read().decode("utf-8", "replace")[:500]
         logger.warning("PayPal webhook verify HTTP error %s: %s", e.code, body)
