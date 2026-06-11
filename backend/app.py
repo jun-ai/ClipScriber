@@ -21,7 +21,7 @@ from flask import Flask, request, jsonify, Response
 from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from backend import db, auth, paypal, creem, lemonsqueezy, ai
+from backend import db, auth, paypal, creem, lemonsqueezy, ai, notifier as email_mod
 
 # --- Sanitize access log URLs ---
 # Werkzeug's default access logger prints full request URLs (including query

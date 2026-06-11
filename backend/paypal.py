@@ -28,6 +28,7 @@ from urllib.error import HTTPError, URLError
 from flask import request, jsonify
 
 from . import db
+from . import notifier as email_mod
 
 logger = logging.getLogger("clipscriber.paypal")
 
@@ -382,6 +383,18 @@ def _handle_capture_completed(event):
         order["paypal_order_id"], order["id"], google_id, plan["tier"],
     )
 
+    # Email notification to owner
+    user = db.get_user(google_id)
+    if user and email_mod.is_configured():
+        email_mod.notify_new_payment(
+            user_email=user.get("email", ""),
+            user_name=user.get("name", ""),
+            plan=plan["tier"],
+            amount=str(plan["amount"]),
+            currency=plan.get("currency", "USD"),
+            provider="PayPal",
+        )
+
     return jsonify({
         "ok": True,
         "orderId": order["paypal_order_id"],
@@ -495,6 +508,17 @@ def _handle_capture_refunded(event):
             "downgraded tier to free",
             refund_id, order["paypal_order_id"], order["id"], order["user_google_id"],
         )
+        # Email notification to owner
+        user = db.get_user(order["user_google_id"])
+        if user and email_mod.is_configured():
+            email_mod.notify_refund(
+                user_email=user.get("email", ""),
+                user_name=user.get("name", ""),
+                plan=order.get("plan_id", ""),
+                amount=str(order.get("amount", "")),
+                currency=order.get("currency", "USD"),
+                refund_id=refund_id,
+            )
     else:
         logger.info(
             "PayPal refund %s for order %s (our row %s): user %s still has active order %s, "

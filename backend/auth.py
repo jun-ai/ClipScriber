@@ -20,6 +20,7 @@ import urllib.request
 from flask import request, jsonify, redirect, make_response
 
 from . import db
+from . import notifier as email_mod
 
 # ---------- Config ----------
 
@@ -205,12 +206,25 @@ def callback():
     if not google_id:
         return jsonify({"error": "Google profile missing id/sub"}), 502
 
+    # Check if this is a new user (before upsert)
+    is_new_user = db.get_user(google_id) is None
+
     db.upsert_user(
         google_id=google_id,
         email=profile.get("email", ""),
         name=profile.get("name"),
         picture=profile.get("picture"),
     )
+
+    # Notify owner on new user signup
+    if is_new_user and email_mod.is_configured():
+        try:
+            email_mod.notify_new_user(
+                user_email=profile.get("email", ""),
+                user_name=profile.get("name", ""),
+            )
+        except Exception:
+            pass
 
     site_url = os.getenv("SITE_URL", "https://clipscriber.com").rstrip("/")
     resp = make_response(redirect(site_url + "/?auth=success"))
