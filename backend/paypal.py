@@ -307,9 +307,11 @@ def webhook():
 
     if event_type == "PAYMENT.CAPTURE.COMPLETED":
         return _handle_capture_completed(event)
+    if event_type == "PAYMENT.CAPTURE.REFUNDED":
+        return _handle_capture_refunded(event)
 
     # All other events (CHECKOUT.ORDER.APPROVED, PAYMENT.CAPTURE.DENIED,
-    # PAYMENT.CAPTURE.REFUNDED, etc) — 200 OK so PayPal doesn't retry.
+    # PAYMENT.SALE.REFUNDED, etc) — 200 OK so PayPal doesn't retry.
     return jsonify({"ok": True, "ignored": event_type}), 200
 
 
@@ -384,4 +386,125 @@ def _handle_capture_completed(event):
         "ok": True,
         "orderId": order["paypal_order_id"],
         "tier": plan["tier"],
+    })
+
+
+def _handle_capture_refunded(event):
+    """Process a PayPal PAYMENT.CAPTURE.REFUNDED webhook — mark the order
+    refunded and downgrade the user to free (if they have no other active
+    paid orders).
+
+    The reverse of `_handle_capture_completed`. Without this, a user who
+    successfully charged back at PayPal would keep their pro tier forever
+    (the prior code acked REFUNDED with `ignored` but never acted on it —
+    see commit a8583bd bug 1 noted in paypal-webhook-integration.md).
+
+    Two-tier matching mirrors _handle_capture_completed (related_ids.order_id
+    first, then custom_id fallback) so the same webhook works whether PayPal
+    fills in supplementary_data or not.
+
+    Idempotency: if order is already 'refunded' (re-fired webhook), the
+    mark_order_refunded SQL is a no-op (it requires status='completed'),
+    and we return 200 without re-downgrading the user. This prevents
+    `last_payment_at` and refund timestamps from drifting forward on retries.
+
+    Returns:
+      200 {"ok": True, "downgraded": True|False, "orderId": "..."}
+        on first successful refund processing
+      200 {"ok": True, "noop": True, "reason": "..."}
+        on idempotent re-fire or "no matching order" cases
+    """
+    resource = event.get("resource") or {}
+
+    # The REFUNDED event has resource_type='refund' and resource.id is the
+    # refund id (NOT the capture id). We still match the order by its
+    # original PayPal order_id (set at create-order, echoed in
+    # supplementary_data.related_ids.order_id).
+    refund_id = resource.get("id", "").strip()
+    related = (resource.get("supplementary_data") or {}).get("related_ids") or {}
+    order_id = (related.get("order_id") or "").strip()
+    custom_id = (resource.get("custom_id") or "").strip()
+
+    if not refund_id:
+        logger.warning("PayPal refund webhook missing refund id (resource.id): %s", json.dumps(resource)[:300])
+        return jsonify({"ok": True, "ignored": "no refund id"}), 200
+
+    # Tier-1: match by order_id (most precise, same as _handle_capture_completed)
+    order = db.get_order_by_paypal_id(order_id) if order_id else None
+
+    # Tier-2: fallback — parse custom_id "google_id:plan_id" and find the
+    # user's most recent completed PayPal order for that plan
+    google_id = None
+    plan_id = None
+    if not order and custom_id and ":" in custom_id:
+        google_id, plan_id = custom_id.split(":", 1)
+        # Find user's completed order for this plan (was just completed
+        # before the refund; we don't know the exact order, so find
+        # by user+plan, prefer non-refunded one)
+        c = db.conn()
+        row = c.execute(
+            "SELECT id, user_google_id, paypal_order_id, plan_id, amount, currency, status, created_at, captured_at "
+            "FROM orders "
+            "WHERE user_google_id = ? AND plan_id = ? AND provider = 'paypal' AND status = 'completed' "
+            "ORDER BY captured_at DESC LIMIT 1",
+            (google_id, plan_id),
+        ).fetchone()
+        if row:
+            order = {
+                "id": row[0], "user_google_id": row[1], "paypal_order_id": row[2],
+                "plan_id": row[3], "amount": row[4], "currency": row[5], "status": row[6],
+                "created_at": row[7], "captured_at": row[8],
+            }
+            logger.info("PayPal refund: matched via custom_id fallback (order_id=%s)", order["paypal_order_id"])
+
+    if not order:
+        logger.warning(
+            "PayPal refund: no matching order (order_id=%s, custom_id=%s, refund_id=%s). "
+            "Order may not have been recorded; skipping downgrade.",
+            order_id, custom_id, refund_id,
+        )
+        return jsonify({"ok": True, "warning": "no matching order", "refund_id": refund_id}), 200
+
+    # If order already refunded (re-fired webhook), it's a noop
+    if order["status"] == "refunded":
+        logger.info("PayPal refund: order id=%s already refunded (idempotent no-op)", order["id"])
+        return jsonify({"ok": True, "noop": True, "order_id": order["paypal_order_id"], "refund_id": refund_id})
+
+    # If order is pending or failed, refund doesn't make sense in our DB
+    if order["status"] != "completed":
+        logger.warning(
+            "PayPal refund: order id=%s has status=%r (not completed); not marking as refunded. "
+            "Possible PayPal-side anomaly (refund of a pending/failed order).",
+            order["id"], order["status"],
+        )
+        return jsonify({"ok": True, "noop": True, "reason": f"order status={order['status']}"})
+
+    # Mark order refunded (idempotent SQL — re-fires won't overwrite timestamps)
+    db.mark_order_refunded(order["paypal_order_id"], refund_id)
+
+    # Decide whether to downgrade. If the user has another active completed
+    # order, keep the tier (they may have multiple subs for some reason).
+    # If no other active order → safe to downgrade.
+    active = db.find_active_completed_order(order["user_google_id"])
+    downgraded = False
+    if active is None:
+        db.downgrade_user_to_free(order["user_google_id"])
+        downgraded = True
+        logger.info(
+            "PayPal refund %s for order %s (our row %s): user %s has no other active orders, "
+            "downgraded tier to free",
+            refund_id, order["paypal_order_id"], order["id"], order["user_google_id"],
+        )
+    else:
+        logger.info(
+            "PayPal refund %s for order %s (our row %s): user %s still has active order %s, "
+            "kept current tier",
+            refund_id, order["paypal_order_id"], order["id"], order["user_google_id"], active["paypal_order_id"],
+        )
+
+    return jsonify({
+        "ok": True,
+        "orderId": order["paypal_order_id"],
+        "refundId": refund_id,
+        "downgraded": downgraded,
     })

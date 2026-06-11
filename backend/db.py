@@ -79,6 +79,13 @@ def _init_schema(c):
         c.execute("ALTER TABLE orders ADD COLUMN ls_checkout_id TEXT")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_ls_id ON orders(ls_checkout_id)")
 
+    # Migrate orders table: add refund tracking (P0 refund handler, 2026-06-11).
+    # Both columns nullable; filled only when a PayPal refund webhook lands.
+    if "refunded_at" not in cols:
+        c.execute("ALTER TABLE orders ADD COLUMN refunded_at TEXT")
+    if "refund_id" not in cols:
+        c.execute("ALTER TABLE orders ADD COLUMN refund_id TEXT")
+
     # Migrate users table: add last_payment_at (A4 decision).
     # upgraded_at = first-upgrade time (COALESCE preserves it).
     # last_payment_at = most recent successful capture (overwritten each time).
@@ -195,7 +202,8 @@ def create_order(user_google_id: str, paypal_order_id: str, plan_id: str, amount
 def get_order_by_paypal_id(paypal_order_id: str) -> dict | None:
     c = conn()
     row = c.execute(
-        "SELECT id, user_google_id, paypal_order_id, plan_id, amount, currency, status, created_at, captured_at "
+        "SELECT id, user_google_id, paypal_order_id, plan_id, amount, currency, status, "
+        "created_at, captured_at, refunded_at, refund_id "
         "FROM orders WHERE paypal_order_id = ?",
         (paypal_order_id,),
     ).fetchone()
@@ -205,6 +213,7 @@ def get_order_by_paypal_id(paypal_order_id: str) -> dict | None:
         "id": row[0], "user_google_id": row[1], "paypal_order_id": row[2],
         "plan_id": row[3], "amount": row[4], "currency": row[5], "status": row[6],
         "created_at": row[7], "captured_at": row[8],
+        "refunded_at": row[9], "refund_id": row[10],
     }
 
 
@@ -214,6 +223,67 @@ def mark_order_completed(paypal_order_id: str):
         "UPDATE orders SET status = 'completed', captured_at = datetime('now') WHERE paypal_order_id = ? AND status != 'completed'",
         (paypal_order_id,),
     )
+
+
+def mark_order_refunded(paypal_order_id: str, refund_id: str):
+    """Mark a previously-completed PayPal order as refunded.
+
+    Idempotent: if status is already 'refunded', leaves refunded_at + refund_id
+    intact (so a re-fired refund webhook doesn't overwrite the original
+    refund timestamp).
+
+    The handler also calls `downgrade_user_to_free` separately after this,
+    so order status and user.tier are updated in two distinct steps.
+    """
+    c = conn()
+    c.execute(
+        "UPDATE orders SET status = 'refunded', "
+        "refunded_at = COALESCE(refunded_at, datetime('now')), "
+        "refund_id = COALESCE(refund_id, ?) "
+        "WHERE paypal_order_id = ? AND status = 'completed'",
+        (refund_id, paypal_order_id),
+    )
+
+
+def downgrade_user_to_free(google_id: str):
+    """Refund-only path: set tier=free without touching last_payment_at or
+    upgraded_at. Preserves payment history (last_payment_at stays set so
+    churn / cohort analytics see the original capture) and the user's
+    "member since" timestamp (upgraded_at is COALESCE-preserved in
+    set_user_tier but we never reset it here either, so a refunded user
+    can re-subscribe and the original "first upgrade" date stays accurate
+    — that's a deliberate product decision: "you were first pro on date X,
+    even if you refunded later"). See also set_user_tier (the upgrade path).
+    """
+    c = conn()
+    c.execute("UPDATE users SET tier = 'free' WHERE google_id = ?", (google_id,))
+
+
+def find_active_completed_order(user_google_id: str) -> dict | None:
+    """Return the user's most recent non-refunded completed order, or None.
+
+    Used by the refund handler to decide whether the user still has any
+    active paid subscription after a refund. If None → safe to downgrade
+    to free. If a row exists → user has another live paid order, keep
+    the current tier (we don't know which plan it's for; the user may
+    have intentionally moved from monthly to annual, or have two
+    subscriptions for some reason, etc).
+    """
+    c = conn()
+    row = c.execute(
+        "SELECT id, user_google_id, paypal_order_id, plan_id, amount, currency, status, created_at, captured_at "
+        "FROM orders "
+        "WHERE user_google_id = ? AND status = 'completed' "
+        "ORDER BY captured_at DESC LIMIT 1",
+        (user_google_id,),
+    ).fetchone()
+    if not row:
+        return None
+    return {
+        "id": row[0], "user_google_id": row[1], "paypal_order_id": row[2],
+        "plan_id": row[3], "amount": row[4], "currency": row[5], "status": row[6],
+        "created_at": row[7], "captured_at": row[8],
+    }
 
 
 def find_pending_paypal_order(user_google_id: str, plan_id: str) -> dict | None:
