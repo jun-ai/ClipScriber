@@ -15,7 +15,14 @@ _from = "ClipScriber <onboarding@resend.dev>"
 
 
 def is_configured() -> bool:
-    return bool(_resend.api_key)
+    # Re-read on every call — covers the case where .env was loaded AFTER
+    # this module was first imported (e.g. dotenv loaded after startup).
+    key = os.getenv("RESEND_API_KEY", "")
+    if not key:
+        return False
+    if not _resend.api_key:
+        _resend.api_key = key
+    return True
 
 
 def _send(to: str, subject: str, html: str):
