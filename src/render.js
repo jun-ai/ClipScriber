@@ -232,6 +232,7 @@ function renderHeader() {
       <a href="/" class="text-xl font-bold tracking-tight"><span class="gradient-text">ClipScriber</span></a>
       <div class="flex items-center gap-4 text-sm text-gray-400">
         <a href="/pricing" class="hover:text-white transition hidden sm:inline">Pricing</a>
+        <a href="/history" class="hover:text-white transition hidden sm:inline">History</a>
         <div id="userArea">
           <a href="https://api.clipscriber.com/api/auth/login" id="signInBtn"
              class="text-gray-300 hover:text-white transition flex items-center gap-2">
@@ -258,6 +259,7 @@ function renderHeader() {
                 <div id="menuEmail" class="text-xs text-gray-500 truncate"></div>
               </div>
               <a href="/pricing" class="block px-4 py-2 text-sm text-gray-300 hover:bg-brand-800 hover:text-white transition">Upgrade plan</a>
+              <a href="/history" class="block px-4 py-2 text-sm text-gray-300 hover:bg-brand-800 hover:text-white transition">My History</a>
               <button onclick="signOut()" class="w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-brand-800 hover:text-white transition">Sign out</button>
             </div>
           </div>
@@ -551,6 +553,36 @@ function renderCTA() {
     <h2 class="text-3xl font-bold mb-4">Ready to Get Started?</h2>
     <p class="text-gray-400 mb-8">Free to start. No credit card. No sign-up.</p>
     <a href="#tool" class="gradient-bg inline-block px-8 py-4 rounded-xl font-semibold text-white hover:opacity-90 transition">Try ClipScriber Now</a>
+  </section>
+  `;
+}
+
+function renderHistory() {
+  return `
+  <section class="max-w-4xl mx-auto px-4 py-12">
+    <!-- Login prompt (hidden when logged in) -->
+    <div id="historyLogin" class="hidden text-center py-20">
+      <div class="text-6xl mb-4">🔒</div>
+      <h3 class="text-xl font-bold mb-2">Sign in to view your history</h3>
+      <p class="text-gray-400 mb-6">Your transcription history is saved when you're logged in.</p>
+      <a href="https://api.clipscriber.com/api/auth/login"
+         class="gradient-bg inline-block px-6 py-3 rounded-lg font-semibold text-white hover:opacity-90 transition">
+        Sign in with Google
+      </a>
+    </div>
+    <!-- History list (hidden when logged out) -->
+    <div id="historyContent" class="hidden">
+      <div id="historyLoading" class="text-center py-12 text-gray-500">Loading...</div>
+      <div id="historyEmpty" class="hidden text-center py-20">
+        <div class="text-6xl mb-4">📝</div>
+        <h3 class="text-xl font-bold mb-2">No transcriptions yet</h3>
+        <p class="text-gray-400 mb-6">Your completed transcriptions will appear here.</p>
+        <a href="/" class="gradient-bg inline-block px-6 py-3 rounded-lg font-semibold text-white hover:opacity-90 transition">Try it now</a>
+      </div>
+      <div id="historyList" class="hidden space-y-3"></div>
+    </div>
+    <!-- Detail view (hidden by default) -->
+    <div id="historyDetail" class="hidden"></div>
   </section>
   `;
 }
@@ -1193,6 +1225,141 @@ function renderScripts() {
       }
       btn.disabled = false; btn.textContent = '💬 Ask';
     }
+
+    // ---------- Transcription History ----------
+    function initHistory() {
+      const loginEl = document.getElementById('historyLogin');
+      const contentEl = document.getElementById('historyContent');
+      if (!loginEl || !contentEl) return;  // not on /history page
+
+      if (!currentUser) {
+        loginEl.classList.remove('hidden');
+        return;
+      }
+      contentEl.classList.remove('hidden');
+      loadHistoryList();
+    }
+
+    async function loadHistoryList() {
+      const loadingEl = document.getElementById('historyLoading');
+      const emptyEl = document.getElementById('historyEmpty');
+      const listEl = document.getElementById('historyList');
+      try {
+        const res = await fetch(API_BASE + '/api/transcriptions', { credentials: 'include' });
+        if (!res.ok) throw new Error('Failed to load');
+        const data = await res.json();
+        if (loadingEl) loadingEl.classList.add('hidden');
+        if (!data.items || data.items.length === 0) {
+          if (emptyEl) emptyEl.classList.remove('hidden');
+          return;
+        }
+        if (listEl) {
+          listEl.classList.remove('hidden');
+          listEl.innerHTML = data.items.map(item => {
+            const date = new Date(item.created_at + 'Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+            const source = item.source_url ? escapeHtml(item.source_url) : escapeHtml(item.source_filename || 'Upload');
+            const statusBadge = item.status === 'done'
+              ? '<span class="text-xs px-2 py-0.5 rounded-full bg-green-500/20 text-green-300">Done</span>'
+              : '<span class="text-xs px-2 py-0.5 rounded-full bg-red-500/20 text-red-300">Error</span>';
+            const dur = item.duration_s ? formatDuration(item.duration_s) : '';
+            const lang = item.language || '';
+            return '<div class="bg-brand-900 border border-brand-800 rounded-lg p-4 hover:border-brand-600 transition cursor-pointer flex items-center gap-4" onclick="viewHistory(' + item.id + ')">' +
+              '<div class="flex-1 min-w-0">' +
+                '<div class="text-sm text-white font-medium truncate">' + source + '</div>' +
+                '<div class="text-xs text-gray-500 mt-1">' + date + (dur ? ' · ' + dur : '') + (lang ? ' · ' + lang : '') + '</div>' +
+              '</div>' +
+              '<div>' + statusBadge + '</div>' +
+              '<svg viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5 text-gray-500"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd"/></svg>' +
+            '</div>';
+          }).join('');
+        }
+      } catch(e) {
+        if (loadingEl) loadingEl.textContent = 'Error loading history.';
+      }
+    }
+
+    async function viewHistory(id) {
+      const contentEl = document.getElementById('historyContent');
+      const detailEl = document.getElementById('historyDetail');
+      try {
+        const res = await fetch(API_BASE + '/api/transcriptions/' + id, { credentials: 'include' });
+        if (!res.ok) throw new Error('Not found');
+        const item = await res.json();
+        if (contentEl) contentEl.classList.add('hidden');
+        if (detailEl) {
+          detailEl.classList.remove('hidden');
+          const date = new Date(item.created_at + 'Z').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+          const source = item.source_url ? escapeHtml(item.source_url) : escapeHtml(item.source_filename || 'Upload');
+          detailEl.innerHTML =
+            '<button onclick="backToHistoryList()" class="flex items-center gap-2 text-gray-400 hover:text-white transition mb-6">' +
+              '<svg viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4"><path fill-rule="evenodd" d="M12.79 5.23a.75.75 0 01-.02 1.06L8.832 10l3.938 3.71a.75.75 0 11-1.04 1.08l-4.5-4.25a.75.75 0 010-1.08l4.5-4.25a.75.75 0 011.06.02z" clip-rule="evenodd"/></svg>' +
+              'Back to list</button>' +
+            '<div class="bg-brand-900 border border-brand-800 rounded-xl p-6">' +
+              '<div class="flex items-start justify-between gap-4 mb-4">' +
+                '<div><div class="text-sm text-gray-400">Source</div><div class="text-white break-all">' + (item.source_url ? '<a href="' + escapeHtml(item.source_url) + '" target="_blank" class="hover:underline text-brand-300">' + source + '</a>' : source) + '</div></div>' +
+                '<div class="text-right text-sm text-gray-500">' + date + '</div>' +
+              '</div>' +
+              (item.language || item.duration_s ? '<div class="flex gap-4 text-xs text-gray-500 mb-4">' + (item.language ? 'Language: ' + item.language : '') + (item.duration_s ? ' · Duration: ' + formatDuration(item.duration_s) : '') + '</div>' : '') +
+              '<div class="border-t border-brand-800 pt-4 mb-4">' +
+                '<div class="flex items-center justify-between mb-2">' +
+                  '<h4 class="text-sm font-semibold text-gray-300">Transcription</h4>' +
+                  '<div class="flex gap-2">' +
+                    '<button onclick="copyHistoryText(' + id + ')" class="text-xs px-3 py-1.5 rounded-lg bg-brand-800 hover:bg-brand-700 transition text-gray-300">Copy</button>' +
+                    '<a href="' + API_BASE + '/api/transcriptions/' + id + '/download/txt" class="text-xs px-3 py-1.5 rounded-lg bg-brand-800 hover:bg-brand-700 transition text-gray-300">TXT</a>' +
+                    '<a href="' + API_BASE + '/api/transcriptions/' + id + '/download/srt" class="text-xs px-3 py-1.5 rounded-lg bg-brand-800 hover:bg-brand-700 transition text-gray-300">SRT</a>' +
+                    '<button onclick="deleteHistory(' + id + ')" class="text-xs px-3 py-1.5 rounded-lg bg-red-900/30 hover:bg-red-900/50 transition text-red-300">Delete</button>' +
+                  '</div>' +
+                '</div>' +
+                '<pre id="historyText" class="text-sm text-gray-200 whitespace-pre-wrap bg-brand-950 rounded-lg p-4 max-h-96 overflow-y-auto">' + escapeHtml(item.text || '') + '</pre>' +
+              '</div>' +
+            '</div>';
+        }
+      } catch(e) {
+        if (detailEl) detailEl.innerHTML = '<div class="text-red-400 text-center py-12">Error loading transcription.</div>';
+      }
+    }
+
+    function backToHistoryList() {
+      const contentEl = document.getElementById('historyContent');
+      const detailEl = document.getElementById('historyDetail');
+      if (detailEl) detailEl.classList.add('hidden');
+      if (contentEl) contentEl.classList.remove('hidden');
+    }
+
+    function copyHistoryText(id) {
+      const el = document.getElementById('historyText');
+      if (el) navigator.clipboard.writeText(el.textContent).then(() => {
+        const btn = el.closest('.border-t').querySelector('button');
+        if (btn) { const orig = btn.textContent; btn.textContent = 'Copied!'; setTimeout(() => btn.textContent = orig, 1500); }
+      });
+    }
+
+    async function deleteHistory(id) {
+      if (!confirm('Delete this transcription?')) return;
+      try {
+        const res = await fetch(API_BASE + '/api/transcriptions/' + id, { method: 'DELETE', credentials: 'include' });
+        if (!res.ok) throw new Error('Failed');
+        backToHistoryList();
+        loadHistoryList();
+      } catch(e) {
+        alert('Failed to delete.');
+      }
+    }
+
+    function formatDuration(s) {
+      if (!s) return '';
+      const m = Math.floor(s / 60);
+      const sec = Math.floor(s % 60);
+      return m > 0 ? m + 'm ' + sec + 's' : sec + 's';
+    }
+
+    // Run history init after auth check
+    const origCheckAuth = checkAuth;
+    checkAuth = async function() {
+      await origCheckAuth();
+      initHistory();
+    };
+    checkAuth();
   </script>
 `;
 }
@@ -1245,6 +1412,14 @@ export function renderPage(path, env = {}) {
       + renderHero(page)
       + renderTool()
       + renderPricing()
+      + renderFooter()
+      + renderScripts();
+  }
+
+  if (page.isHistory) {
+    return renderHead(page, {}, env)
+      + renderHeader()
+      + renderHistory()
       + renderFooter()
       + renderScripts();
   }

@@ -86,6 +86,29 @@ def _init_schema(c):
     if "refund_id" not in cols:
         c.execute("ALTER TABLE orders ADD COLUMN refund_id TEXT")
 
+    # Transcription history table — persisted across restarts.
+    # Previously jobs were in-memory (lost on restart). This lets logged-in
+    # users see their past transcriptions.
+    c.execute("""
+    CREATE TABLE IF NOT EXISTS transcriptions (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_google_id  TEXT,                          -- NULL for anonymous (IP-only) jobs
+        source_url      TEXT,                          -- original video/audio URL (NULL for uploads)
+        source_filename TEXT,                          -- uploaded file name (NULL for URL jobs)
+        title           TEXT,                          -- video/page title if available
+        text            TEXT NOT NULL,                 -- full transcription text
+        segments_json   TEXT,                          -- JSON array of {start, end, text} segments
+        language        TEXT,                          -- detected language code (e.g. "en", "zh")
+        duration_s      REAL,                          -- audio duration in seconds
+        status          TEXT NOT NULL DEFAULT 'done',  -- done / error
+        error_message   TEXT,                          -- error details if status=error
+        created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (user_google_id) REFERENCES users(google_id)
+    );
+    """)
+    c.execute("CREATE INDEX IF NOT EXISTS idx_trans_user ON transcriptions(user_google_id)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_trans_created ON transcriptions(created_at DESC)")
+
     # Migrate users table: add last_payment_at (A4 decision).
     # upgraded_at = first-upgrade time (COALESCE preserves it).
     # last_payment_at = most recent successful capture (overwritten each time).
@@ -442,3 +465,89 @@ def record_ls_order_by_email(user_google_id: str, ls_checkout_id: str, plan_id: 
         (user_google_id, ls_checkout_id, plan_id, amount, currency),
     )
     return cur.lastrowid
+
+
+# ---------- Transcription History ----------
+
+def save_transcription(
+    user_google_id,
+    source_url,
+    source_filename,
+    title,
+    text,
+    segments_json,
+    language,
+    duration_s,
+    status="done",
+    error_message=None,
+):
+    """Save a completed (or errored) transcription to DB. Returns row id."""
+    c = conn()
+    cur = c.execute(
+        "INSERT INTO transcriptions "
+        "(user_google_id, source_url, source_filename, title, text, segments_json, "
+        "language, duration_s, status, error_message) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (user_google_id, source_url, source_filename, title, text,
+         segments_json, language, duration_s, status, error_message),
+    )
+    return cur.lastrowid
+
+
+def get_transcription(trans_id):
+    """Get a single transcription by id."""
+    c = conn()
+    row = c.execute(
+        "SELECT id, user_google_id, source_url, source_filename, title, "
+        "text, segments_json, language, duration_s, status, error_message, created_at "
+        "FROM transcriptions WHERE id = ?",
+        (trans_id,),
+    ).fetchone()
+    if not row:
+        return None
+    return {
+        "id": row[0], "user_google_id": row[1],
+        "source_url": row[2], "source_filename": row[3], "title": row[4],
+        "text": row[5], "segments_json": row[6], "language": row[7],
+        "duration_s": row[8], "status": row[9], "error_message": row[10],
+        "created_at": row[11],
+    }
+
+
+def list_user_transcriptions(user_google_id, limit=50, offset=0):
+    """List transcriptions for a user, newest first. Returns summary (no text/segments)."""
+    c = conn()
+    rows = c.execute(
+        "SELECT id, source_url, source_filename, title, language, duration_s, "
+        "status, error_message, created_at "
+        "FROM transcriptions WHERE user_google_id = ? "
+        "ORDER BY created_at DESC LIMIT ? OFFSET ?",
+        (user_google_id, limit, offset),
+    ).fetchall()
+    return [
+        {
+            "id": r[0], "source_url": r[1], "source_filename": r[2], "title": r[3],
+            "language": r[4], "duration_s": r[5], "status": r[6],
+            "error_message": r[7], "created_at": r[8],
+        }
+        for r in rows
+    ]
+
+
+def count_user_transcriptions(user_google_id):
+    c = conn()
+    row = c.execute(
+        "SELECT COUNT(*) FROM transcriptions WHERE user_google_id = ?",
+        (user_google_id,),
+    ).fetchone()
+    return row[0]
+
+
+def delete_transcription(trans_id, user_google_id):
+    """Delete a transcription (only if it belongs to the user). Returns True if deleted."""
+    c = conn()
+    cur = c.execute(
+        "DELETE FROM transcriptions WHERE id = ? AND user_google_id = ?",
+        (trans_id, user_google_id),
+    )
+    return cur.rowcount > 0

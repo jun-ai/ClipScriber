@@ -396,6 +396,7 @@ def transcribe_async():
         "created": time.time(),
         "result": None,
         "error": None,
+        "user_google_id": google_id,   # for DB persistence
     }
 
     # Parse input — JSON body with URL, or multipart with file
@@ -415,7 +416,7 @@ def transcribe_async():
             audio_path = tmp.name
         thread = threading.Thread(
             target=_run_job_file,
-            args=(job_id, audio_path),
+            args=(job_id, audio_path, file.filename),
             daemon=True,
         )
     else:
@@ -488,6 +489,118 @@ def download_job(job_id, format):
     )
 
 
+# ---------- Transcription History (persisted) ----------
+
+@app.route("/api/transcriptions", methods=["GET"])
+def list_transcriptions():
+    """List transcription history for the current user."""
+    user = auth.current_user()
+    if not user:
+        return jsonify({"error": "Login required"}), 401
+    limit = request.args.get("limit", 50, type=int)
+    offset = request.args.get("offset", 0, type=int)
+    limit = min(limit, 100)
+    items = db.list_user_transcriptions(user["google_id"], limit=limit, offset=offset)
+    total = db.count_user_transcriptions(user["google_id"])
+    return jsonify({"items": items, "total": total, "limit": limit, "offset": offset})
+
+
+@app.route("/api/transcriptions/<int:trans_id>", methods=["GET"])
+def get_transcription_detail(trans_id):
+    """Get a single transcription with full text."""
+    user = auth.current_user()
+    if not user:
+        return jsonify({"error": "Login required"}), 401
+    row = db.get_transcription(trans_id)
+    if not row or row["user_google_id"] != user["google_id"]:
+        return jsonify({"error": "Not found"}), 404
+    # Parse segments_json back to list
+    segments = json.loads(row["segments_json"]) if row.get("segments_json") else []
+    return jsonify({
+        "id": row["id"],
+        "source_url": row["source_url"],
+        "source_filename": row["source_filename"],
+        "title": row["title"],
+        "text": row["text"],
+        "segments": segments,
+        "language": row["language"],
+        "duration_s": row["duration_s"],
+        "status": row["status"],
+        "error_message": row["error_message"],
+        "created_at": row["created_at"],
+    })
+
+
+@app.route("/api/transcriptions/<int:trans_id>/download/<format>", methods=["GET"])
+def download_transcription(trans_id, format):
+    """Download a persisted transcription as txt or srt."""
+    user = auth.current_user()
+    if not user:
+        return jsonify({"error": "Login required"}), 401
+    row = db.get_transcription(trans_id)
+    if not row or row["user_google_id"] != user["google_id"]:
+        return jsonify({"error": "Not found"}), 404
+    if row["status"] != "done":
+        return jsonify({"error": "Transcription not complete"}), 409
+
+    segments = json.loads(row["segments_json"]) if row.get("segments_json") else []
+    if format == "txt":
+        content = segments_to_text(segments) if segments else row["text"]
+        fname = "transcription.txt"
+        mime = "text/plain; charset=utf-8"
+    elif format == "srt":
+        content = segments_to_srt(segments) if segments else row["text"]
+        fname = "transcription.srt"
+        mime = "text/plain; charset=utf-8"
+    else:
+        return jsonify({"error": "Unknown format (use txt or srt)"}), 400
+
+    return Response(
+        content,
+        mimetype=mime,
+        headers={"Content-Disposition": f"attachment; filename={fname}"},
+    )
+
+
+@app.route("/api/transcriptions/<int:trans_id>", methods=["DELETE"])
+def delete_transcription_route(trans_id):
+    """Delete a transcription from history."""
+    user = auth.current_user()
+    if not user:
+        return jsonify({"error": "Login required"}), 401
+    deleted = db.delete_transcription(trans_id, user["google_id"])
+    if not deleted:
+        return jsonify({"error": "Not found"}), 404
+    return jsonify({"ok": True})
+
+
+def _persist_transcription(job_id, source_url=None, source_filename=None,
+                           text=None, segments=None, info=None,
+                           status="done", error_message=None):
+    """Save transcription result to DB if user was logged in."""
+    job = JOBS.get(job_id, {})
+    gid = job.get("user_google_id")
+    if not gid:
+        return  # anonymous job — skip persistence
+    try:
+        segments_json = json.dumps(segments) if segments else None
+        db.save_transcription(
+            user_google_id=gid,
+            source_url=source_url,
+            source_filename=source_filename,
+            title=None,
+            text=text or "",
+            segments_json=segments_json,
+            language=info.get("language") if info else None,
+            duration_s=info.get("duration") if info else None,
+            status=status,
+            error_message=error_message,
+        )
+        app.logger.info(f"Transcription persisted for user={gid[:8]}... job={job_id}")
+    except Exception as e:
+        app.logger.error(f"Failed to persist transcription job={job_id}: {e}")
+
+
 def _run_job_url(job_id: str, url: str):
     """Background task: download URL → transcribe."""
     audio_path = None
@@ -500,19 +613,24 @@ def _run_job_url(job_id: str, url: str):
             JOBS[job_id]["stage"] = "transcribing"
         segments, info = _transcribe_file(audio_path)
 
+        text = segments_to_text(segments)
         with JOB_LOCK:
             JOBS[job_id]["status"] = "done"
             JOBS[job_id]["result"] = {
-                "text": segments_to_text(segments),
+                "text": text,
                 "segments": segments,
                 "language": info.get("language"),
                 "duration": info.get("duration"),
                 "segment_count": len(segments),
             }
+        _persist_transcription(job_id, source_url=url, text=text,
+                               segments=segments, info=info)
     except Exception as e:
         with JOB_LOCK:
             JOBS[job_id]["status"] = "error"
             JOBS[job_id]["error"] = str(e)
+        _persist_transcription(job_id, source_url=url,
+                               status="error", error_message=str(e))
     finally:
         if audio_path and os.path.exists(audio_path):
             try:
@@ -521,7 +639,7 @@ def _run_job_url(job_id: str, url: str):
                 pass
 
 
-def _run_job_file(job_id: str, audio_path: str):
+def _run_job_file(job_id: str, audio_path: str, filename: str = None):
     """Background task: transcribe uploaded file (convert video → mp3 first)."""
     converted_path = None
     try:
@@ -546,19 +664,24 @@ def _run_job_file(job_id: str, audio_path: str):
             JOBS[job_id]["stage"] = "transcribing"
         segments, info = _transcribe_file(transcribe_path)
 
+        text = segments_to_text(segments)
         with JOB_LOCK:
             JOBS[job_id]["status"] = "done"
             JOBS[job_id]["result"] = {
-                "text": segments_to_text(segments),
+                "text": text,
                 "segments": segments,
                 "language": info.get("language"),
                 "duration": info.get("duration"),
                 "segment_count": len(segments),
             }
+        _persist_transcription(job_id, source_filename=filename, text=text,
+                               segments=segments, info=info)
     except Exception as e:
         with JOB_LOCK:
             JOBS[job_id]["status"] = "error"
             JOBS[job_id]["error"] = str(e)
+        _persist_transcription(job_id, source_filename=filename,
+                               status="error", error_message=str(e))
     finally:
         for p in (audio_path, converted_path):
             if p and os.path.exists(p):

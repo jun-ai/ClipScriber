@@ -191,6 +191,14 @@ export const PAGES = {
     features: [],
     isPricing: true,
   },
+  '/history': {
+    title: 'My Transcriptions — ClipScriber',
+    description: 'View your transcription history, download past results, and manage your files.',
+    h1: 'My<br><span class="gradient-text">Transcriptions</span>',
+    h2: 'Your transcription history, always accessible.',
+    features: [],
+    isHistory: true,
+  },
   '/privacy': {
     title: 'Privacy Policy — ClipScriber',
     description: 'How ClipScriber collects, uses, and protects your data. Plain-language policy effective 2026-06-07.',
