@@ -888,7 +888,31 @@ def transcribe():
 
 @app.route("/api/transcribe-url", methods=["POST"])
 def transcribe_url():
-    """Sync URL transcribe (may timeout for long videos on public URLs)."""
+    """Sync URL transcribe (may timeout for long videos on public URLs).
+
+    NOTE: Subject to the same 5/day DAILY_LIMIT as the async endpoint.
+    Previously this endpoint was a free bypass — anyone could hammer
+    yt-dlp + Whisper without consuming their daily quota. Fixed to call
+    check_and_increment_usage() the same way the async path does.
+    Kept the endpoint for legitimate CLI/test use, but no longer an
+    abuse vector.
+    """
+    cleanup_jobs()
+
+    # Usage limit — same DAILY_LIMIT check as the async endpoint.
+    # Without this, this route was an unlimited bypass (yt-dlp + Whisper
+    # compute is the most expensive part of the system).
+    user = auth.current_user()
+    google_id = user["google_id"] if user else None
+    ip = get_client_ip()
+    allowed, usage = check_and_increment_usage(ip, google_id)
+    if not allowed:
+        return jsonify({
+            "error": f"Daily limit reached ({DAILY_LIMIT} transcriptions per day). Resets at UTC midnight. Upgrade to Pro for unlimited.",
+            "code": "daily_limit",
+            "usage": usage,
+        }), 429
+
     data = request.get_json() or {}
     url = data.get("url", "").strip()
     if not url:
@@ -905,6 +929,7 @@ def transcribe_url():
             "segments": segments,
             "language": info.get("language"),
             "duration": info.get("duration"),
+            "usage": usage,
         })
     except Exception as e:
         return jsonify({"error": str(e)}), 500

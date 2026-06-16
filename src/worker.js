@@ -1,6 +1,55 @@
 import { PAGES } from './pages.js';
 import { renderPage, renderSitemap, renderRobots, renderNotFound } from './render.js';
 
+// Security headers applied to HTML responses.
+// CSP allows: inline scripts (render.js embeds them), Google Fonts,
+// Tailwind CDN, and jsdelivr (mermaid). Everything else is 'self'.
+// `frame-ancestors 'none'` replaces X-Frame-Options for modern browsers;
+// we keep X-Frame-Options for legacy browser support.
+// `Permissions-Policy` disables camera/mic/geo — not needed for a
+// transcription app, prevents drive-by permission prompts if XSS ever lands.
+const SECURITY_HEADERS_HTML = {
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'Content-Security-Policy': [
+    "default-src 'self'",
+    // render.js embeds <script> blocks in page HTML; mermaid.js loads from jsdelivr;
+    // tailwind is loaded from cdn.tailwindcss.com (only on first paint, then self-hosted
+    // when worker deploys use a pinned build). 'unsafe-eval' is required by tailwind.
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdn.tailwindcss.com",
+    // inline <style> in render.js + google fonts CSS
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    // Browser calls api.clipscriber.com directly (CORS); connect-src must allow it.
+    "connect-src 'self' https://api.clipscriber.com",
+    // OG images + source URL thumbnails may come from anywhere
+    "img-src 'self' data: https:",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; '),
+};
+
+// Lighter headers for non-HTML responses (JSON, XML, plain text).
+// No CSP — not a document context. Keep the basics.
+const SECURITY_HEADERS_OTHER = {
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+
+// Merge helper so callers can override per-response (e.g. Cache-Control).
+function withSecurityHeaders(baseHeaders, kind) {
+  const sec = kind === 'html' ? SECURITY_HEADERS_HTML : SECURITY_HEADERS_OTHER;
+  // `no-store` tells CF edge + browsers not to cache dynamic responses,
+  // so every request hits the Worker (and gets fresh security headers).
+  // Override with explicit Cache-Control via baseHeaders if caching is desired.
+  return { 'Cache-Control': 'no-store', ...sec, ...(baseHeaders || {}) };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -27,7 +76,9 @@ export default {
     // Sitemap
     if (path === '/sitemap.xml') {
       return new Response(renderSitemap(), {
-        headers: { 'Content-Type': 'application/xml; charset=utf-8' },
+        headers: withSecurityHeaders({
+          'Content-Type': 'application/xml; charset=utf-8',
+        }, 'other'),
       });
     }
 
@@ -37,7 +88,9 @@ export default {
     // flagged "page redirects automatically" coverage issues.)
     if (path === '/robots.txt') {
       return new Response(renderRobots(), {
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        headers: withSecurityHeaders({
+          'Content-Type': 'text/plain; charset=utf-8',
+        }, 'other'),
       });
     }
 
@@ -49,7 +102,10 @@ export default {
 
     // Health check (for Worker status)
     if (path === '/api/health') {
-      return Response.json({ status: 'ok', role: 'page-renderer', backend: 'https://api.clipscriber.com' });
+      return Response.json(
+        { status: 'ok', role: 'page-renderer', backend: 'https://api.clipscriber.com' },
+        { headers: withSecurityHeaders(null, 'other') },
+      );
     }
 
     // IndexNow submit — POST /api/indexnow with optional {urls: [...]}
@@ -65,7 +121,9 @@ export default {
     const normalizedPath = (path.length > 1 && path.endsWith('/')) ? path.slice(0, -1) : path;
     if (PAGES[normalizedPath]) {
       return new Response(renderPage(normalizedPath, env), {
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        headers: withSecurityHeaders({
+          'Content-Type': 'text/html; charset=utf-8',
+        }, 'html'),
       });
     }
 
@@ -74,7 +132,9 @@ export default {
     // (2) the page sets noindex, (3) sitemap doesn't list them.
     return new Response(renderNotFound(path), {
       status: 404,
-      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      headers: withSecurityHeaders({
+        'Content-Type': 'text/html; charset=utf-8',
+      }, 'html'),
     });
   },
 };
@@ -85,7 +145,10 @@ export default {
 async function handleIndexNow(request, env) {
   const key = env.INDEXNOW_KEY;
   if (!key) {
-    return Response.json({ error: 'INDEXNOW_KEY not configured' }, { status: 500 });
+    return Response.json(
+      { error: 'INDEXNOW_KEY not configured' },
+      { status: 500, headers: withSecurityHeaders(null, 'other') },
+    );
   }
   const host = 'clipscriber.com';
   const keyLocation = `https://${host}/${key}.txt`;
@@ -104,11 +167,17 @@ async function handleIndexNow(request, env) {
       urls = [body.url];
     }
   } catch (e) {
-    return Response.json({ error: 'Invalid JSON body. Use { urls: [...] } or { url: "..." } or { sitemap: true }', detail: String(e) }, { status: 400 });
+    return Response.json(
+      { error: 'Invalid JSON body. Use { urls: [...] } or { url: "..." } or { sitemap: true }', detail: String(e) },
+      { status: 400, headers: withSecurityHeaders(null, 'other') },
+    );
   }
 
   if (!urls || urls.length === 0) {
-    return Response.json({ error: 'No URLs to submit' }, { status: 400 });
+    return Response.json(
+      { error: 'No URLs to submit' },
+      { status: 400, headers: withSecurityHeaders(null, 'other') },
+    );
   }
 
   // IndexNow limits each request to 10,000 URLs. Chunk if needed.
@@ -125,5 +194,8 @@ async function handleIndexNow(request, env) {
     results.push({ batch: batch.length, status: r.status, ok: r.ok });
   }
 
-  return Response.json({ submitted: urls.length, results });
+  return Response.json(
+    { submitted: urls.length, results },
+    { headers: withSecurityHeaders(null, 'other') },
+  );
 }
