@@ -58,9 +58,13 @@ export default {
       return handleIndexNow(request, env);
     }
 
-    // Known page routes
-    if (PAGES[path]) {
-      return new Response(renderPage(path, env), {
+    // Known page routes (with trailing-slash normalization)
+    // Pages are registered without trailing slashes; if a user or crawler
+    // requests `/blog/foo/`, strip the trailing slash before lookup so both
+    // variants resolve. Root `/` is preserved as-is.
+    const normalizedPath = (path.length > 1 && path.endsWith('/')) ? path.slice(0, -1) : path;
+    if (PAGES[normalizedPath]) {
+      return new Response(renderPage(normalizedPath, env), {
         headers: { 'Content-Type': 'text/html; charset=utf-8' },
       });
     }
