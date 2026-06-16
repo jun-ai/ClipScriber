@@ -13,6 +13,7 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
 import time
 import urllib.parse
 import urllib.request
@@ -153,10 +154,45 @@ def _get_json(url: str, bearer: str) -> dict:
 
 # ---------- Route handlers ----------
 
+# Cookie for OAuth CSRF state token. Short-lived (10 min) and gets cleared
+# in /callback once consumed.
+OAUTH_STATE_COOKIE = "cs_oauth_state"
+OAUTH_STATE_TTL = 600  # 10 minutes
+
+
+def _make_state_token() -> str:
+    """Generate a CSRF state token for the OAuth flow.
+
+    Returned value is base64-urlsafe-encoded (no signing needed — random
+    32 bytes = 256 bits of entropy, unguessable).
+    """
+    return _b64url_encode(secrets.token_bytes(32))
+
+
+def _check_state_token(received: str) -> bool:
+    """Constant-time compare against the state token we stored in the cookie."""
+    if not received:
+        return False
+    expected = request.cookies.get(OAUTH_STATE_COOKIE, "")
+    if not expected:
+        return False
+    return hmac.compare_digest(received, expected)
+
+
 def login():
-    """302 to Google OAuth consent screen."""
+    """302 to Google OAuth consent screen.
+
+    Includes a `state` parameter to prevent OAuth CSRF / session fixation:
+    without it, an attacker could complete their own OAuth flow, capture the
+    Google auth code, then trick a victim into clicking
+    `https://clipscriber.com/api/auth/callback?code=ATTACKER_CODE`. The
+    server would happily set the victim's session cookie to the attacker's
+    google_id, and all the victim's transcriptions would land in the
+    attacker's account. The state cookie is the standard fix.
+    """
     if not GOOGLE_CLIENT_ID:
         return jsonify({"error": "Google OAuth not configured (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)"}), 503
+    state = _make_state_token()
     params = {
         "client_id": GOOGLE_CLIENT_ID,
         "redirect_uri": _redirect_uri(),
@@ -164,15 +200,37 @@ def login():
         "scope": "openid email profile",
         "access_type": "online",
         "prompt": "select_account",
+        "state": state,
     }
-    return redirect(GOOGLE_AUTH_URL + "?" + urllib.parse.urlencode(params))
+    resp = make_response(redirect(GOOGLE_AUTH_URL + "?" + urllib.parse.urlencode(params)))
+    # Short-lived cookie carrying the state; consumed by /callback.
+    resp.set_cookie(
+        OAUTH_STATE_COOKIE,
+        state,
+        max_age=OAUTH_STATE_TTL,
+        domain=_cookie_domain(),
+        path="/",
+        secure=not _is_local(),
+        httponly=True,
+        samesite="Lax",
+    )
+    return resp
 
 
 def callback():
-    """Google redirects here with ?code=... Exchange for tokens, fetch profile, set session."""
+    """Google redirects here with ?code=...&state=... Exchange code, verify
+    state matches the cookie we set in /login, then set session."""
     code = request.args.get("code", "").strip()
+    state = request.args.get("state", "").strip()
     if not code:
         return jsonify({"error": "Missing code parameter"}), 400
+    if not _check_state_token(state):
+        # Clear the state cookie so a legitimate retry doesn't get stuck.
+        # Don't echo the bad state back — keep error generic so attackers
+        # can't probe for timing differences.
+        resp = jsonify({"error": "Invalid or missing OAuth state. Please restart sign-in."})
+        resp.set_cookie(OAUTH_STATE_COOKIE, "", max_age=0, path="/")
+        return resp, 400
     if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
         return jsonify({"error": "Google OAuth not configured"}), 503
 
@@ -238,6 +296,8 @@ def callback():
         httponly=True,
         samesite="Lax",
     )
+    # Clear the OAuth state cookie — it's single-use.
+    resp.set_cookie(OAUTH_STATE_COOKIE, "", max_age=0, path="/")
     return resp
 
 
