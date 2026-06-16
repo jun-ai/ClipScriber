@@ -443,7 +443,7 @@ function renderPricing() {
         <h3 class="text-2xl font-bold mb-2">Free</h3>
         <div class="text-4xl font-extrabold mb-6">$0<span class="text-base font-normal text-gray-400">/forever</span></div>
         <ul class="space-y-3 text-gray-300 mb-8">
-          <li>✅ 5 transcriptions per month</li>
+          <li>✅ 5 transcriptions per day</li>
           <li>✅ Chapters (5/month)</li>
           <li>✅ Mind Maps (1/month)</li>
           <li>✅ TXT export</li>
