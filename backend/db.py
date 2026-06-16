@@ -109,6 +109,18 @@ def _init_schema(c):
     c.execute("CREATE INDEX IF NOT EXISTS idx_trans_user ON transcriptions(user_google_id)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_trans_created ON transcriptions(created_at DESC)")
 
+    # AI feature usage tracking — per user/IP, per feature, per calendar month.
+    # Used to enforce Free-tier quotas (e.g. 5 chapters/month, 1 mindmap/month).
+    c.execute("""
+    CREATE TABLE IF NOT EXISTS ai_usage (
+        user_key   TEXT NOT NULL,          -- google_id (logged in) or IP (anonymous)
+        feature    TEXT NOT NULL,          -- 'chapters' / 'mindmap' / 'qa'
+        month      TEXT NOT NULL,          -- 'YYYY-MM'
+        count      INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_key, feature, month)
+    );
+    """)
+
     # Migrate users table: add last_payment_at (A4 decision).
     # upgraded_at = first-upgrade time (COALESCE preserves it).
     # last_payment_at = most recent successful capture (overwritten each time).
@@ -551,3 +563,40 @@ def delete_transcription(trans_id, user_google_id):
         (trans_id, user_google_id),
     )
     return cur.rowcount > 0
+
+
+# ---------- AI feature usage tracking ----------
+
+_AI_MONTH = None  # cache current month string
+
+
+def _current_month() -> str:
+    """Return 'YYYY-MM' for the current UTC time."""
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).strftime("%Y-%m")
+
+
+def get_ai_usage(user_key: str, feature: str) -> int:
+    """Return how many times this user/IP has used a feature this month."""
+    c = conn()
+    row = c.execute(
+        "SELECT count FROM ai_usage WHERE user_key = ? AND feature = ? AND month = ?",
+        (user_key, feature, _current_month()),
+    ).fetchone()
+    return row[0] if row else 0
+
+
+def increment_ai_usage(user_key: str, feature: str) -> int:
+    """Increment usage count for a feature this month. Returns new count."""
+    c = conn()
+    month = _current_month()
+    c.execute(
+        "INSERT INTO ai_usage (user_key, feature, month, count) VALUES (?, ?, ?, 1) "
+        "ON CONFLICT(user_key, feature, month) DO UPDATE SET count = count + 1",
+        (user_key, feature, month),
+    )
+    row = c.execute(
+        "SELECT count FROM ai_usage WHERE user_key = ? AND feature = ? AND month = ?",
+        (user_key, feature, month),
+    ).fetchone()
+    return row[0] if row else 1

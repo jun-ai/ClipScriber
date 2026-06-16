@@ -31,17 +31,20 @@ export default {
       });
     }
 
-    // Static assets (favicon.ico, og-image.png, etc.) — served from public/
-    // via the [assets] binding declared in wrangler.toml.
-    if (path.match(/\.(png|ico|svg|jpg|jpeg|webp|gif|woff2?|txt)$/i)) {
-      return env.ASSETS.fetch(request);
-    }
-
-    // Robots
+    // Robots (MUST come before the static-asset catch-all — the .txt regex
+    // below would otherwise route /robots.txt to env.ASSETS.fetch() → 404,
+    // because the file isn't in public/. Bug fixed 2026-06-15 after GSC
+    // flagged "page redirects automatically" coverage issues.)
     if (path === '/robots.txt') {
       return new Response(renderRobots(), {
         headers: { 'Content-Type': 'text/plain; charset=utf-8' },
       });
+    }
+
+    // Static assets (favicon.ico, og-image.png, INDEXNOW key .txt, etc.) —
+    // served from public/ via the [assets] binding declared in wrangler.toml.
+    if (path.match(/\.(png|ico|svg|jpg|jpeg|webp|gif|woff2?|txt)$/i)) {
+      return env.ASSETS.fetch(request);
     }
 
     // Health check (for Worker status)

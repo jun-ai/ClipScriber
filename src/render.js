@@ -214,6 +214,8 @@ function renderHead(page, opts = {}, env = {}) {
       }
     }
   </script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <script>if (window.mermaid) { mermaid.initialize({ startOnLoad: false, theme: 'dark', themeVariables: { primaryColor: '#1e3a8a', primaryTextColor: '#e0ebff', lineColor: '#4a94f8', background: '#0d1326' } }); }</script>
   <style>${SHARED_CSS}</style>
 </head>
 <body class="text-white min-h-screen antialiased">
@@ -345,16 +347,18 @@ function renderTool() {
           <span id="resultMeta" class="hidden text-xs text-gray-500"></span>
           <button onclick="downloadResult('txt')" id="downloadTxt" class="hidden text-sm text-brand-400 hover:text-brand-300 transition">⬇ TXT</button>
           <button onclick="downloadResult('srt')" id="downloadSrt" class="hidden text-sm text-brand-400 hover:text-brand-300 transition">⬇ SRT</button>
+          <button onclick="downloadResult('vtt')" id="downloadVtt" class="hidden text-sm text-brand-400 hover:text-brand-300 transition">⬇ VTT</button>
+          <button onclick="downloadResult('docx')" id="downloadDocx" class="hidden text-sm text-brand-400 hover:text-brand-300 transition">⬇ DOCX</button>
           <button onclick="copyText()" class="text-sm text-brand-400 hover:text-brand-300 transition">Copy</button>
         </div>
       </div>
       <div id="transcriptionText" class="text-gray-200 leading-relaxed whitespace-pre-wrap mb-6"></div>
 
-      <!-- AI Features -->
+      <!-- Smart Features -->
       <div class="border-t border-brand-700 pt-4 mt-4">
-        <h4 class="text-xs uppercase tracking-wider text-gray-500 mb-3">AI Features</h4>
+        <h4 class="text-xs uppercase tracking-wider text-gray-500 mb-3">Smart Features</h4>
         <div class="flex flex-wrap gap-2">
-          <button onclick="generateChapters()" id="btnChapters" class="text-sm px-4 py-2 rounded-lg bg-brand-900 border border-brand-700 text-gray-300 hover:border-emerald-500 hover:text-emerald-300 transition disabled:opacity-50">📑 AI Chapters</button>
+          <button onclick="generateChapters()" id="btnChapters" class="text-sm px-4 py-2 rounded-lg bg-brand-900 border border-brand-700 text-gray-300 hover:border-emerald-500 hover:text-emerald-300 transition disabled:opacity-50">📑 Chapters</button>
           <button onclick="generateMindmap()" id="btnMindmap" class="text-sm px-4 py-2 rounded-lg bg-brand-900 border border-brand-700 text-gray-300 hover:border-emerald-500 hover:text-emerald-300 transition disabled:opacity-50">🧠 Mind Map</button>
           <div class="flex gap-2 flex-1 min-w-[200px]">
             <input id="aiQuestion" type="text" placeholder="Ask about this video..." class="flex-1 bg-brand-900 border border-brand-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 disabled:opacity-50">
@@ -433,15 +437,15 @@ function renderHowItWorks() {
 // Pricing section (for /pricing)
 function renderPricing() {
   return `
-  <section class="max-w-4xl mx-auto px-4 py-20">
-    <div class="grid md:grid-cols-2 gap-8">
+  <section class="max-w-6xl mx-auto px-4 py-20">
+    <div class="grid md:grid-cols-3 gap-6">
       <div class="fade-in lift-card bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
         <h3 class="text-2xl font-bold mb-2">Free</h3>
         <div class="text-4xl font-extrabold mb-6">$0<span class="text-base font-normal text-gray-400">/forever</span></div>
         <ul class="space-y-3 text-gray-300 mb-8">
           <li>✅ 5 transcriptions per month</li>
-          <li>✅ AI Chapters (5/month)</li>
-          <li>✅ AI Mind Maps (1/month)</li>
+          <li>✅ Chapters (5/month)</li>
+          <li>✅ Mind Maps (1/month)</li>
           <li>✅ TXT export</li>
           <li>✅ 100+ languages</li>
         </ul>
@@ -450,24 +454,40 @@ function renderPricing() {
       <div class="fade-in lift-card bg-brand-900/30 border-2 border-emerald-500 rounded-2xl p-8 relative">
         <div class="absolute -top-3 left-1/2 -translate-x-1/2 gradient-bg text-xs font-bold px-3 py-1 rounded-full shadow-lg">BEST VALUE</div>
         <h3 class="text-2xl font-bold mb-2">Pro</h3>
-        <div class="text-4xl font-extrabold mb-6">$9.99<span class="text-base font-normal text-gray-400">/month</span></div>
+        <div class="text-4xl font-extrabold mb-6">$8<span class="text-base font-normal text-gray-400">/month</span></div>
         <ul class="space-y-3 text-gray-300 mb-8">
           <li>✅ Unlimited transcriptions</li>
-          <li>✅ Unlimited AI Chapters</li>
-          <li>✅ Unlimited AI Mind Maps</li>
-          <li>✅ 50 AI Q&A / month</li>
-          <li>✅ TXT + SRT + Word export</li>
-          <li>✅ No watermarks</li>
-          <li>✅ 3-day free trial</li>
+          <li>✅ Unlimited Chapters</li>
+          <li>✅ Unlimited Mind Maps</li>
+          <li>✅ 50 Smart Q&A / month</li>
+          <li>✅ TXT + SRT + VTT + Word export</li>
+          <li>✅ Priority processing</li>
+          <li>✅ Email support</li>
         </ul>
-        <div class="space-y-2" data-pricing-buttons>
+        <div class="space-y-2" data-pricing-buttons data-plan="pro">
           <button data-provider="paypal" onclick="buyPlan('pro', 'paypal')" class="provider-btn block w-full text-center gradient-bg px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition">Pay with PayPal</button>
           <button data-provider="creem" onclick="buyPlan('pro', 'creem')" class="provider-btn block w-full text-center bg-emerald-600 hover:bg-emerald-500 px-6 py-3 rounded-lg font-semibold transition">Pay with Creem</button>
           <button data-provider="lemonsqueezy" onclick="buyPlan('pro', 'lemonsqueezy')" class="provider-btn block w-full text-center bg-amber-500 hover:bg-amber-400 text-black px-6 py-3 rounded-lg font-semibold transition">Pay with Lemon Squeezy</button>
         </div>
       </div>
+      <div class="fade-in lift-card bg-brand-900/30 border border-purple-500/50 rounded-2xl p-8">
+        <h3 class="text-2xl font-bold mb-2">Team</h3>
+        <div class="text-4xl font-extrabold mb-6">$20<span class="text-base font-normal text-gray-400">/month</span></div>
+        <ul class="space-y-3 text-gray-300 mb-8">
+          <li>✅ Everything in Pro</li>
+          <li>✅ Up to 5 members</li>
+          <li>✅ Shared transcription history</li>
+          <li>✅ Unlimited Smart Q&A</li>
+          <li>✅ Priority email support</li>
+        </ul>
+        <div class="space-y-2" data-pricing-buttons data-plan="team">
+          <button data-provider="paypal" onclick="buyPlan('team', 'paypal')" class="provider-btn block w-full text-center gradient-bg px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition">Pay with PayPal</button>
+          <button data-provider="creem" onclick="buyPlan('team', 'creem')" class="provider-btn block w-full text-center bg-emerald-600 hover:bg-emerald-500 px-6 py-3 rounded-lg font-semibold transition">Pay with Creem</button>
+          <button data-provider="lemonsqueezy" onclick="buyPlan('team', 'lemonsqueezy')" class="provider-btn block w-full text-center bg-amber-500 hover:bg-amber-400 text-black px-6 py-3 rounded-lg font-semibold transition">Pay with Lemon Squeezy</button>
+        </div>
+      </div>
     </div>
-    <p class="text-center text-gray-500 text-sm mt-8">Sign in with Google to purchase. Cancel anytime — no subscriptions, one-time monthly payment. PayPal, Creem (card, Google Pay, Alipay), or Lemon Squeezy.</p>
+    <p id="paymentMethodsText" class="text-center text-gray-500 text-sm mt-8">Sign in with Google to purchase. Cancel anytime — no subscriptions, one-time monthly payment.</p>
   </section>
   `;
 }
@@ -602,8 +622,8 @@ function renderFooter() {
           <a href="/transcribe-facebook" class="hover:text-gray-300 transition">Facebook Transcription</a>
           <a href="/transcribe-linkedin" class="hover:text-gray-300 transition">LinkedIn Transcription</a>
           <a href="/tiktok-to-mp3" class="hover:text-gray-300 transition">TikTok to MP3</a>
-          <a href="/video-to-srt" class="hover:text-gray-300 transition">SRT Generator</a>
-          <a href="/tools" class="hover:text-gray-300 transition">All Tools</a>
+          <a href="/video-to-srt" class="hover:text-gray-300 transition">Video to SRT</a>
+          <a href="/tools" class="hover:text-gray-300 transition">Tools</a>
           <a href="/pricing" class="hover:text-gray-300 transition">Pricing</a>
           <a href="/blog" class="hover:text-gray-300 transition">Blog</a>
           <a href="/privacy" class="hover:text-gray-300 transition">Privacy</a>
@@ -758,6 +778,20 @@ function renderScripts() {
           const lsOn     = !!h.lemonsqueezy_configured;
           const anyOn = paypalOn || creemOn || lsOn;
           const exactlyOne = (paypalOn ? 1 : 0) + (creemOn ? 1 : 0) + (lsOn ? 1 : 0) === 1;  // exactly one
+
+          // Update payment-methods footer text to match configured providers
+          const methodsParts = [];
+          if (paypalOn) methodsParts.push('PayPal');
+          if (creemOn)  methodsParts.push('Creem (card, Google Pay, Alipay)');
+          if (lsOn)     methodsParts.push('Lemon Squeezy');
+          const methodsEl = document.getElementById('paymentMethodsText');
+          if (methodsEl) {
+            const base = 'Sign in with Google to purchase. Cancel anytime — no subscriptions, one-time monthly payment.';
+            methodsEl.textContent = methodsParts.length > 0
+              ? base + ' Accepts ' + methodsParts.join(', ') + '.'
+              : base;
+          }
+
           if (anyOn) {
             containers.forEach(function(box) {
               // hide unconfigured provider buttons
@@ -1016,7 +1050,10 @@ function renderScripts() {
       // Store job data for download
       statusEl.dataset.jobId = result._jobId || '';
       document.getElementById('downloadTxt').classList.remove('hidden');
-      document.getElementById('downloadSrt').classList.remove('hidden');
+      const isPaid = currentUser && (currentUser.tier === 'pro' || currentUser.tier === 'team');
+      document.getElementById('downloadSrt').classList.toggle('hidden', !isPaid);
+      document.getElementById('downloadVtt').classList.toggle('hidden', !isPaid);
+      document.getElementById('downloadDocx').classList.toggle('hidden', !isPaid);
 
       document.getElementById('loading').classList.add('hidden');
       resultBox.classList.remove('hidden');
@@ -1114,7 +1151,7 @@ function renderScripts() {
         const elapsed = Math.round(data.elapsed_s || 0);
         const stageText = stage === 'extracting_audio' ? 'Extracting audio'
                         : stage === 'downloading' ? 'Downloading video'
-                        : stage === 'transcribing' ? 'Transcribing with AI'
+                        : stage === 'transcribing' ? 'Transcribing audio...'
                         : 'Processing';
         document.getElementById('statusText').textContent = stageText + '... (' + elapsed + 's)';
       }
@@ -1145,23 +1182,29 @@ function renderScripts() {
       btn.disabled = true; btn.textContent = '⏳ Generating...';
       const aiBox = document.getElementById('aiResult');
       aiBox.classList.remove('hidden');
-      aiBox.innerHTML = '<div class="text-gray-400 text-sm">Generating AI chapters...</div>';
+      aiBox.innerHTML = '<div class="text-gray-400 text-sm">Generating chapters...</div>';
       try {
         const res = await fetch(API_BASE + '/api/ai/chapters', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ transcript: transcript }),
         });
         const data = await res.json();
+        if (res.status === 402) {
+          aiBox.innerHTML = '<div class="bg-amber-900/30 border border-amber-700 rounded-lg p-4"><p class="text-amber-300 text-sm font-medium">🔒 ' +
+            escapeHtml(data.error) + '</p><a href="/pricing" class="inline-block mt-2 gradient-bg text-white px-4 py-2 rounded-lg text-sm font-semibold">Upgrade to Pro</a></div>';
+          btn.disabled = false; btn.textContent = '📑 Chapters';
+          return;
+        }
         if (!res.ok) throw new Error(data.error);
         const chapters = data.chapters || [];
-        aiBox.innerHTML = '<h5 class="text-sm font-semibold text-emerald-300 mb-3">📑 AI Chapters</h5>' +
+        aiBox.innerHTML = '<h5 class="text-sm font-semibold text-emerald-300 mb-3">📑 Chapters</h5>' +
           chapters.map(c => '<div class="bg-brand-950 border border-brand-800 rounded-lg p-3 mb-2"><span class="text-xs text-emerald-400 font-mono">' +
             escapeHtml(c.timestamp) + '</span> <span class="font-medium text-white">' + escapeHtml(c.title) +
             '</span><p class="text-xs text-gray-400 mt-1">' + escapeHtml(c.summary || '') + '</p></div>').join('');
       } catch(e) {
         aiBox.innerHTML = '<div class="text-red-400 text-sm">Chapters: ' + escapeHtml(e.message) + '</div>';
       }
-      btn.disabled = false; btn.textContent = '📑 AI Chapters';
+      btn.disabled = false; btn.textContent = '📑 Chapters';
     }
 
     async function generateMindmap() {
@@ -1178,13 +1221,28 @@ function renderScripts() {
           body: JSON.stringify({ transcript: transcript }),
         });
         const data = await res.json();
+        if (res.status === 402) {
+          aiBox.innerHTML = '<div class="bg-amber-900/30 border border-amber-700 rounded-lg p-4"><p class="text-amber-300 text-sm font-medium">🔒 ' +
+            escapeHtml(data.error) + '</p><a href="/pricing" class="inline-block mt-2 gradient-bg text-white px-4 py-2 rounded-lg text-sm font-semibold">Upgrade to Pro</a></div>';
+          btn.disabled = false; btn.textContent = '🧠 Mind Map';
+          return;
+        }
         if (!res.ok) throw new Error(data.error);
-        const mermaid = data.mermaid || 'mindmap\\n  root((Transcript))';
+        const mermaidCode = data.mermaid || 'mindmap\\n  root((Transcript))';
         const title = data.title || 'Mind Map';
         aiBox.innerHTML = '<h5 class="text-sm font-semibold text-emerald-300 mb-3">🧠 ' + escapeHtml(title) + '</h5>' +
-          '<div class="bg-brand-950 border border-brand-800 rounded-lg p-4 font-mono text-xs text-gray-300 whitespace-pre-wrap">' +
-          escapeHtml(mermaid) + '</div>' +
-          '<p class="text-xs text-gray-500 mt-2">Mermaid code — paste into <a href="https://mermaid.live" target="_blank" class="text-emerald-400 underline">mermaid.live</a> to visualize</p>';
+          '<div id="mindmapContainer" class="bg-brand-950 border border-brand-800 rounded-lg p-4 overflow-x-auto"></div>';
+        // Render mermaid diagram to SVG
+        try {
+          const renderId = 'mm_' + Date.now();
+          const result = await mermaid.render(renderId, mermaidCode);
+          document.getElementById('mindmapContainer').innerHTML = result.svg;
+        } catch(me) {
+          // Fallback: show raw code if mermaid rendering fails
+          document.getElementById('mindmapContainer').innerHTML =
+            '<pre class="font-mono text-xs text-gray-300 whitespace-pre-wrap">' + escapeHtml(mermaidCode) + '</pre>' +
+            '<p class="text-xs text-gray-500 mt-2">Mermaid code — paste into <a href="https://mermaid.live" target="_blank" class="text-emerald-400 underline">mermaid.live</a> to visualize</p>';
+        }
       } catch(e) {
         aiBox.innerHTML = '<div class="text-red-400 text-sm">Mind Map: ' + escapeHtml(e.message) + '</div>';
       }
@@ -1306,7 +1364,12 @@ function renderScripts() {
                   '<div class="flex gap-2">' +
                     '<button onclick="copyHistoryText(' + id + ')" class="text-xs px-3 py-1.5 rounded-lg bg-brand-800 hover:bg-brand-700 transition text-gray-300">Copy</button>' +
                     '<a href="' + API_BASE + '/api/transcriptions/' + id + '/download/txt" class="text-xs px-3 py-1.5 rounded-lg bg-brand-800 hover:bg-brand-700 transition text-gray-300">TXT</a>' +
-                    '<a href="' + API_BASE + '/api/transcriptions/' + id + '/download/srt" class="text-xs px-3 py-1.5 rounded-lg bg-brand-800 hover:bg-brand-700 transition text-gray-300">SRT</a>' +
+                    (currentUser && (currentUser.tier === 'pro' || currentUser.tier === 'team')
+                      ? '<a href="' + API_BASE + '/api/transcriptions/' + id + '/download/srt" class="text-xs px-3 py-1.5 rounded-lg bg-brand-800 hover:bg-brand-700 transition text-gray-300">SRT</a>' +
+                        '<a href="' + API_BASE + '/api/transcriptions/' + id + '/download/vtt" class="text-xs px-3 py-1.5 rounded-lg bg-brand-800 hover:bg-brand-700 transition text-gray-300">VTT</a>' +
+                        '<a href="' + API_BASE + '/api/transcriptions/' + id + '/download/docx" class="text-xs px-3 py-1.5 rounded-lg bg-brand-800 hover:bg-brand-700 transition text-gray-300">DOCX</a>'
+                      : '<span class="text-xs px-3 py-1.5 rounded-lg bg-brand-900 text-gray-600">🔒 SRT/VTT/DOCX — <a href="/pricing" class="text-brand-400 underline">Pro</a></span>'
+                    ) +
                     '<button onclick="deleteHistory(' + id + ')" class="text-xs px-3 py-1.5 rounded-lg bg-red-900/30 hover:bg-red-900/50 transition text-red-300">Delete</button>' +
                   '</div>' +
                 '</div>' +
@@ -1393,7 +1456,7 @@ function renderLegalContent(page) {
   return `
   <main class="max-w-3xl mx-auto px-6 py-16">
     <h1 class="text-4xl font-extrabold mb-2 text-white">${page.h1}</h1>
-    <p class="text-sm text-gray-500 mb-10">Effective: 2026-06-07</p>
+    <p class="text-sm text-gray-500 mb-10">${page.meta || 'Effective: 2026-06-07'}</p>
     <div class="legal-content">
       ${page.content}
     </div>

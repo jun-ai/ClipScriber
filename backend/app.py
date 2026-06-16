@@ -107,6 +107,77 @@ def cleanup_jobs():
 
 # ---------- Usage limits (free tier: N transcriptions per UTC day per IP) ----------
 DAILY_LIMIT = 5  # Free tier: 5 transcriptions per UTC day per IP/user
+
+
+# AI feature limits per tier: -1 = unlimited, 0 = blocked, N = N per month
+AI_LIMITS = {
+    'free': {'chapters': 5, 'mindmap': 1, 'qa': 0},
+    'pro':  {'chapters': -1, 'mindmap': -1, 'qa': 50},
+    'team': {'chapters': -1, 'mindmap': -1, 'qa': -1},
+}
+
+
+def _check_ai_feature(feature_id: str, display_name: str):
+    """Check if the current user can use an AI feature.
+
+    Free users get a monthly quota (chapters: 5, mindmap: 1, Q&A: 0).
+    Pro users get unlimited chapters/mindmaps + 50 Q&A/month.
+    Team users get unlimited everything.
+
+    Returns a Flask 402 response if blocked, None if allowed.
+    On success, increments the usage counter.
+    """
+    user = auth.current_user()
+    tier = "free"
+    user_key = get_client_ip()  # fallback for anonymous
+    if user:
+        u = db.get_user(user["google_id"])
+        if u:
+            tier = u.get("tier", "free")
+            user_key = user["google_id"]
+
+    limits = AI_LIMITS.get(tier, AI_LIMITS['free'])
+    limit = limits.get(feature_id, 0)
+
+    # Unlimited
+    if limit == -1:
+        return None
+
+    # Blocked entirely
+    if limit == 0:
+        return jsonify({
+            "error": f"{display_name} is a Pro feature. Upgrade to Pro to unlock.",
+            "code": "pro_required",
+        }), 402
+
+    # Quota check
+    used = db.get_ai_usage(user_key, feature_id)
+    if used >= limit:
+        return jsonify({
+            "error": f"You've used all {limit} free {display_name} this month. Upgrade to Pro for unlimited access.",
+            "code": "quota_exceeded",
+        }), 402
+
+    # Allowed — increment counter
+    db.increment_ai_usage(user_key, feature_id)
+    return None
+
+
+def _require_paid(feature_name: str):
+    """Simple Pro/Team check for non-AI features (e.g. SRT/VTT/DOCX export).
+    Returns 402 response if free, None if allowed."""
+    user = auth.current_user()
+    tier = "free"
+    if user:
+        u = db.get_user(user["google_id"])
+        if u:
+            tier = u.get("tier", "free")
+    if tier == "free":
+        return jsonify({
+            "error": f"{feature_name} is a Pro feature. Upgrade to Pro to unlock.",
+            "code": "pro_required",
+        }), 402
+    return None
 USAGE = {}  # ip -> {"date": "YYYY-MM-DD", "count": int}
 USAGE_LOCK = threading.Lock()
 
@@ -397,6 +468,8 @@ def transcribe_async():
         "result": None,
         "error": None,
         "user_google_id": google_id,   # for DB persistence
+        "source_url": None,            # set below for URL jobs
+        "source_filename": None,       # set below for file uploads
     }
 
     # Parse input — JSON body with URL, or multipart with file
@@ -414,6 +487,7 @@ def transcribe_async():
         with tempfile.NamedTemporaryFile(suffix=suffix, dir=str(DOWNLOAD_DIR), delete=False) as tmp:
             file.save(tmp.name)
             audio_path = tmp.name
+        JOBS[job_id]["source_filename"] = file.filename  # for DOCX metadata
         thread = threading.Thread(
             target=_run_job_file,
             args=(job_id, audio_path, file.filename),
@@ -426,6 +500,7 @@ def transcribe_async():
             JOBS[job_id]["status"] = "error"
             JOBS[job_id]["error"] = "Missing url"
             return jsonify({"error": "Missing url"}), 400
+        JOBS[job_id]["source_url"] = url  # for DOCX metadata
         thread = threading.Thread(
             target=_run_job_url,
             args=(job_id, url),
@@ -471,6 +546,11 @@ def download_job(job_id, format):
         return jsonify({"error": "Job not complete yet"}), 409
 
     segments = job["result"].get("segments", [])
+    # Non-TXT formats require Pro/Team
+    if format != "txt":
+        blocked = _require_paid(format.upper() + " export")
+        if blocked:
+            return blocked
     if format == "txt":
         content = segments_to_text(segments)
         filename = "transcription.txt"
@@ -479,8 +559,22 @@ def download_job(job_id, format):
         content = segments_to_srt(segments)
         filename = "transcription.srt"
         mime = "text/plain; charset=utf-8"
+    elif format == "vtt":
+        content = segments_to_vtt(segments)
+        filename = "transcription.vtt"
+        mime = "text/vtt; charset=utf-8"
+    elif format == "docx":
+        content = segments_to_docx(
+            segments,
+            source_url=job.get("source_url"),
+            source_filename=job.get("source_filename"),
+            language=job["result"].get("language"),
+            duration_s=job["result"].get("duration"),
+        )
+        filename = "transcription.docx"
+        mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     else:
-        return jsonify({"error": "Unknown format (use txt or srt)"}), 400
+        return jsonify({"error": "Unknown format (use txt, srt, vtt, or docx)"}), 400
 
     return Response(
         content,
@@ -544,6 +638,11 @@ def download_transcription(trans_id, format):
         return jsonify({"error": "Transcription not complete"}), 409
 
     segments = json.loads(row["segments_json"]) if row.get("segments_json") else []
+    # Non-TXT formats require Pro/Team
+    if format != "txt":
+        blocked = _require_paid(format.upper() + " export")
+        if blocked:
+            return blocked
     if format == "txt":
         content = segments_to_text(segments) if segments else row["text"]
         fname = "transcription.txt"
@@ -552,8 +651,22 @@ def download_transcription(trans_id, format):
         content = segments_to_srt(segments) if segments else row["text"]
         fname = "transcription.srt"
         mime = "text/plain; charset=utf-8"
+    elif format == "vtt":
+        content = segments_to_vtt(segments) if segments else row["text"]
+        fname = "transcription.vtt"
+        mime = "text/vtt; charset=utf-8"
+    elif format == "docx":
+        content = segments_to_docx(
+            segments if segments else [],
+            source_url=row.get("source_url"),
+            source_filename=row.get("source_filename"),
+            language=row.get("language"),
+            duration_s=row.get("duration_s"),
+        )
+        fname = "transcription.docx"
+        mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     else:
-        return jsonify({"error": "Unknown format (use txt or srt)"}), 400
+        return jsonify({"error": "Unknown format (use txt, srt, vtt, or docx)"}), 400
 
     return Response(
         content,
@@ -616,6 +729,7 @@ def _run_job_url(job_id: str, url: str):
         text = segments_to_text(segments)
         with JOB_LOCK:
             JOBS[job_id]["status"] = "done"
+            JOBS[job_id]["stage"] = "completed"
             JOBS[job_id]["result"] = {
                 "text": text,
                 "segments": segments,
@@ -667,6 +781,7 @@ def _run_job_file(job_id: str, audio_path: str, filename: str = None):
         text = segments_to_text(segments)
         with JOB_LOCK:
             JOBS[job_id]["status"] = "done"
+            JOBS[job_id]["stage"] = "completed"
             JOBS[job_id]["result"] = {
                 "text": text,
                 "segments": segments,
@@ -874,6 +989,78 @@ def segments_to_srt(segments: list) -> str:
     return "\n".join(lines)
 
 
+def segments_to_vtt(segments: list) -> str:
+    """Convert segments to WebVTT (W3C HTML5 video standard) format.
+
+    Differences from SRT:
+    - Required `WEBVTT` header line at the top
+    - Milliseconds separated by '.' instead of ','
+    - Cue identifier line (the number) is optional in VTT, kept for parity with SRT output
+    """
+    lines = ["WEBVTT", ""]
+    for i, seg in enumerate(segments, 1):
+        lines.append(str(i))
+        lines.append(f"{format_vtt_time(seg['start'])} --> {format_vtt_time(seg['end'])}")
+        lines.append(seg["text"])
+        lines.append("")
+    return "\n".join(lines)
+
+
+def segments_to_docx(segments: list, source_url: str = None, source_filename: str = None,
+                     language: str = None, duration_s: float = None) -> bytes:
+    """Build a Word .docx (Office Open XML) from transcript segments.
+
+    Layout chosen for the "student / researcher" use case:
+    - H1 title, italic metadata block (source, date, language, duration)
+    - One paragraph per segment — preserves natural pause structure for
+      quoting / skim-reading / copying into notes
+    - Returns bytes (binary); caller sets the right MIME type.
+    """
+    from docx import Document
+    from docx.shared import Pt
+    from datetime import datetime, timezone
+    import io
+
+    doc = Document()
+
+    # Title
+    doc.add_heading("Video Transcription", level=1)
+
+    # Italic metadata block
+    meta_lines = []
+    if source_url:
+        meta_lines.append(f"Source: {source_url}")
+    elif source_filename:
+        meta_lines.append(f"File: {source_filename}")
+    else:
+        meta_lines.append("Source: ClipScriber transcription")
+    meta_lines.append(f"Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
+    if language:
+        meta_lines.append(f"Language: {language}")
+    if duration_s is not None:
+        m, s = divmod(int(duration_s), 60)
+        meta_lines.append(f"Duration: {m}:{s:02d}")
+    meta_lines.append(f"Segments: {len(segments)}")
+    for line in meta_lines:
+        p = doc.add_paragraph()
+        run = p.add_run(line)
+        run.italic = True
+        run.font.size = Pt(9)
+
+    # Blank line
+    doc.add_paragraph()
+
+    # Body — one paragraph per segment
+    for seg in segments:
+        doc.add_paragraph(seg["text"])
+
+    # Serialize to bytes
+    buf = io.BytesIO()
+    doc.save(buf)
+    buf.seek(0)
+    return buf.read()
+
+
 def format_time(seconds: float) -> str:
     """1:23"""
     m = int(seconds // 60)
@@ -888,6 +1075,15 @@ def format_srt_time(seconds: float) -> str:
     s = int(seconds % 60)
     ms = int((seconds * 1000) % 1000)
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def format_vtt_time(seconds: float) -> str:
+    """00:01:23.456 — same as SRT but with '.' ms separator (WebVTT spec)."""
+    h = int(seconds // 3600)
+    m = int((seconds % 3600) // 60)
+    s = int(seconds % 60)
+    ms = int((seconds * 1000) % 1000)
+    return f"{h:02d}:{m:02d}:{s:02d}.{ms:03d}"
 
 
 def _ytdlp_version() -> str:
@@ -919,6 +1115,11 @@ def ai_chapters():
     if not transcript:
         return jsonify({"error": "Missing transcript or job_id"}), 400
 
+    # Pro/team entitlement check
+    blocked = _check_ai_feature("chapters", "Chapters")
+    if blocked:
+        return blocked
+
     try:
         chapters = ai.generate_chapters(transcript)
         return jsonify({"success": True, **chapters})
@@ -944,6 +1145,11 @@ def ai_mindmap():
             transcript = JOBS[job_id]["result"].get("text", "")
     if not transcript:
         return jsonify({"error": "Missing transcript or job_id"}), 400
+
+    # Pro/team entitlement check
+    blocked = _check_ai_feature("mindmap", "Mind Map")
+    if blocked:
+        return blocked
 
     try:
         mindmap = ai.generate_mindmap(transcript)
@@ -975,18 +1181,9 @@ def ai_qa():
         return jsonify({"error": "Missing question"}), 400
 
     # Pro/team entitlement check
-    user = auth.current_user()
-    tier = "free"
-    if user:
-        u = db.get_user(user["google_id"])
-        if u:
-            tier = u.get("tier", "free")
-
-    if tier == "free":
-        return jsonify({
-            "error": "AI Q&A is a Pro feature. Upgrade to Pro to unlock.",
-            "code": "pro_required",
-        }), 402
+    blocked = _check_ai_feature("qa", "Smart Q&A")
+    if blocked:
+        return blocked
 
     try:
         result = ai.ask_question(transcript, question)
