@@ -70,6 +70,31 @@ SITE_ORIGIN = os.getenv("SITE_URL", "https://clipscriber.com").rstrip("/")
 CORS(app, supports_credentials=True, origins=[SITE_ORIGIN, "http://localhost:8787"], allow_headers=["Content-Type"])
 app.config['MAX_CONTENT_LENGTH'] = 100 * 1024 * 1024  # 100MB
 
+
+# JSON error handlers — Flask's default 404/405/500 pages are HTML, but this
+# is a JSON API and clients should never get HTML back. Adding these also
+# stops stack traces leaking via the default 500 page if DEBUG is ever
+# toggled on by mistake.
+@app.errorhandler(404)
+def _err_404(e):
+    return jsonify({"error": "Not found"}), 404
+
+
+@app.errorhandler(405)
+def _err_405(e):
+    return jsonify({"error": "Method not allowed"}), 405
+
+
+@app.errorhandler(413)
+def _err_413(e):
+    return jsonify({"error": "Payload too large (max 100MB)"}), 413
+
+
+@app.errorhandler(500)
+def _err_500(e):
+    # Don't echo exception details — they're already in /var/log/clipscriber.log
+    return jsonify({"error": "Internal server error"}), 500
+
 YT_DLP = "/root/projects/clipscriber/venv/bin/yt-dlp"
 DOWNLOAD_DIR = Path("/tmp/clipscriber-downloads")
 DOWNLOAD_DIR.mkdir(exist_ok=True)
