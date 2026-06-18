@@ -15,7 +15,7 @@ const SHARED_CSS = `
     --accent: #FFA726;
     --border: rgba(255,255,255,0.08);
     --radius: 12px;
-    --radius-lg: 20px;
+    --radius-lg: 16px;
     --shadow-glow: 0 0 32px rgba(0, 212, 170, 0.15);
   }
 
@@ -119,7 +119,7 @@ const SHARED_CSS = `
   *:focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
-    border-radius: 6px;
+    border-radius: 8px;
   }
   button:focus-visible, a:focus-visible { outline-offset: 3px; }
 
@@ -133,7 +133,7 @@ const SHARED_CSS = `
     background: var(--surface-elevated);
     border: 1px solid var(--border);
     color: var(--text);
-    padding: 12px 20px; border-radius: 12px;
+    padding: 12px 20px; border-radius: 8px;
     box-shadow: 0 12px 36px rgba(0,0,0,0.5);
     z-index: 100;
     opacity: 0;
@@ -181,7 +181,7 @@ const SHARED_CSS = `
     color: var(--text-muted);
     background: var(--surface);
     padding: 1.25rem 1.5rem;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     border: 1px solid var(--border);
     margin-top: 1.5rem;
   }
@@ -307,7 +307,7 @@ function renderHeader() {
               <span id="userTier" class="hidden text-xs px-2 py-0.5 rounded-full bg-brand-800 text-brand-200">Free</span>
               <svg viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 111.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
             </button>
-            <div id="userMenuDropdown" class="hidden absolute right-0 top-full mt-2 bg-brand-900 border border-brand-700 rounded-xl shadow-2xl py-2 min-w-[200px] z-50">
+            <div id="userMenuDropdown" class="hidden absolute right-0 top-full mt-2 bg-brand-900 border border-brand-700 rounded-lg shadow-2xl py-2 min-w-[200px] z-50">
               <div class="px-4 py-2 border-b border-brand-800">
                 <div id="menuName" class="text-sm font-semibold text-white truncate"></div>
                 <div id="menuEmail" class="text-xs text-gray-500 truncate"></div>
@@ -362,9 +362,9 @@ function renderTool() {
     <div id="modeUrl">
       <div class="flex gap-3">
         <input id="videoUrl" type="url" placeholder="Paste TikTok, Instagram, or YouTube link here..."
-          class="flex-1 bg-brand-900 border border-brand-700 rounded-xl px-5 py-4 text-white placeholder-gray-500 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition text-base">
+          class="flex-1 bg-brand-900 border border-brand-700 rounded-lg px-5 py-4 text-white placeholder-gray-500 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition text-base">
         <button id="transcribeBtn" onclick="transcribeUrl()"
-          class="gradient-bg px-8 py-4 rounded-xl font-semibold text-white hover:opacity-90 transition disabled:opacity-50 whitespace-nowrap">Transcribe</button>
+          class="gradient-bg px-8 py-4 rounded-lg font-semibold text-white hover:opacity-90 transition disabled:opacity-50 whitespace-nowrap">Transcribe</button>
       </div>
       <p id="usageIndicator" class="text-xs text-gray-500 mt-3"></p>
     </div>
@@ -381,7 +381,7 @@ function renderTool() {
         <p class="text-xs text-gray-500">MP4, MOV, WEBM, AVI, MKV, MP3, WAV, M4A — max 100MB</p>
         <input id="fileInput" type="file" accept="video/*,audio/*,.mp4,.mov,.webm,.avi,.mkv,.flv,.mp3,.wav,.m4a,.aac,.ogg,.flac" class="hidden" onchange="onFileSelected(event)">
       </label>
-      <div id="fileInfo" class="hidden mt-3 bg-brand-900/50 border border-brand-800 rounded-xl px-4 py-3 flex items-center justify-between">
+      <div id="fileInfo" class="hidden mt-3 bg-brand-900/50 border border-brand-800 rounded-lg px-4 py-3 flex items-center justify-between">
         <span id="fileName" class="text-sm text-gray-300"></span>
         <button onclick="transcribeUpload()" id="uploadBtn" class="gradient-bg px-6 py-2 rounded-lg text-sm font-semibold text-white hover:opacity-90 transition disabled:opacity-50">Transcribe File</button>
       </div>
@@ -392,7 +392,7 @@ function renderTool() {
       <svg class="animate-spin h-5 w-5" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
       <span id="statusText">Downloading and transcribing...</span>
     </div>
-    <div id="result" class="hidden bg-brand-900/50 border border-brand-800 rounded-xl p-6 text-left mt-6">
+    <div id="result" class="hidden bg-brand-900/50 border border-brand-800 rounded-2xl p-6 text-left mt-6">
       <div class="flex items-center justify-between mb-4">
         <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider">Transcription</h3>
         <div class="flex items-center gap-3">
@@ -420,7 +420,7 @@ function renderTool() {
         <div id="aiResult" class="hidden mt-4"></div>
       </div>
     </div>
-    <div id="error" class="hidden bg-red-900/20 border border-red-800 rounded-xl p-6 text-left mt-6">
+    <div id="error" class="hidden bg-red-900/20 border border-red-800 rounded-2xl p-6 text-left mt-6">
       <p class="text-red-400 font-medium" id="errorText"></p>
     </div>
   </div>
@@ -443,7 +443,7 @@ function renderHero(page) {
           <span class="inline-flex items-center gap-1.5"><span class="text-amber-400">🔒</span> Private</span>
           <span class="inline-flex items-center gap-1.5"><span class="text-blue-400">🌐</span> 100+ languages</span>
         </div>
-        <a href="#tool" class="inline-flex items-center gap-2 gradient-bg px-7 py-3.5 rounded-xl font-semibold text-white hover:opacity-90 transition shadow-lg shadow-emerald-500/20">
+        <a href="#tool" class="inline-flex items-center gap-2 gradient-bg px-7 py-3.5 rounded-lg font-semibold text-white hover:opacity-90 transition shadow-lg shadow-emerald-500/20">
           Try ClipScriber Free
           <span class="inline-block transition-transform group-hover:translate-x-0.5">→</span>
         </a>
@@ -500,7 +500,7 @@ function renderFeatures(page) {
   if (!page.features || page.features.length === 0) return '';
   const cards = page.features.map(f => `
     <div class="fade-in lift-card bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
-      <div class="w-12 h-12 gradient-bg rounded-xl flex items-center justify-center mb-5 text-xl shadow-lg">${f.icon}</div>
+      <div class="w-12 h-12 gradient-bg rounded-2xl flex items-center justify-center mb-5 text-xl shadow-lg">${f.icon}</div>
       <h3 class="text-lg font-semibold mb-3">${f.title}</h3>
       <p class="text-gray-400 leading-relaxed">${f.text}</p>
     </div>
@@ -662,7 +662,7 @@ function renderFAQ(page) {
   if (pageFaqs.length === 0) return '';
 
   const faqItems = pageFaqs.map(faq => `
-    <details class="bg-brand-900/30 border border-brand-800/50 rounded-xl p-6 mb-3">
+    <details class="bg-brand-900/30 border border-brand-800/50 rounded-2xl p-6 mb-3">
       <summary class="font-semibold text-lg cursor-pointer">${faq.q}</summary>
       <p class="text-gray-400 mt-3 leading-relaxed">${faq.a}</p>
     </details>
@@ -682,7 +682,7 @@ function renderCTA() {
   <section class="max-w-4xl mx-auto px-4 py-16 text-center border-t border-brand-800/50">
     <h2 class="text-3xl font-bold mb-4">Ready to Get Started?</h2>
     <p class="text-gray-400 mb-8">Free to start. No credit card. No sign-up.</p>
-    <a href="#tool" class="gradient-bg inline-block px-8 py-4 rounded-xl font-semibold text-white hover:opacity-90 transition">Try ClipScriber Now</a>
+    <a href="#tool" class="gradient-bg inline-block px-8 py-4 rounded-lg font-semibold text-white hover:opacity-90 transition">Try ClipScriber Now</a>
   </section>
   `;
 }
@@ -1462,7 +1462,7 @@ function renderScripts() {
             '<button onclick="backToHistoryList()" class="flex items-center gap-2 text-gray-400 hover:text-white transition mb-6">' +
               '<svg viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4"><path fill-rule="evenodd" d="M12.79 5.23a.75.75 0 01-.02 1.06L8.832 10l3.938 3.71a.75.75 0 11-1.04 1.08l-4.5-4.25a.75.75 0 010-1.08l4.5-4.25a.75.75 0 011.06.02z" clip-rule="evenodd"/></svg>' +
               'Back to list</button>' +
-            '<div class="bg-brand-900 border border-brand-800 rounded-xl p-6">' +
+            '<div class="bg-brand-900 border border-brand-800 rounded-2xl p-6">' +
               '<div class="flex items-start justify-between gap-4 mb-4">' +
                 '<div><div class="text-sm text-gray-400">Source</div><div class="text-white break-all">' + (item.source_url ? '<a href="' + escapeHtml(item.source_url) + '" target="_blank" class="hover:underline text-brand-300">' + source + '</a>' : source) + '</div></div>' +
                 '<div class="text-right text-sm text-gray-500">' + date + '</div>' +
