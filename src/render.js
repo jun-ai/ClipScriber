@@ -20,7 +20,7 @@ const SHARED_CSS = `
   }
 
   body {
-    font-family: 'DM Sans', 'Source Sans 3', system-ui, -apple-system, sans-serif;
+    font-family: 'Source Sans 3', 'DM Sans', system-ui, -apple-system, sans-serif;
     background-color: #0D1117;
     /* Mesh gradient: 3 soft radial blobs for depth */
     background-image:
@@ -46,8 +46,60 @@ const SHARED_CSS = `
   }
   h1 { letter-spacing: -0.035em; }
 
+  /* Code/monospace: JetBrains Mono for tech feel (skill design system) */
+  code, pre, kbd, samp, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  }
+  /* Hierarchy: hero/H1 用 Playfair-style 衬线感,body 用 Source Sans 3,h2/h3 用 DM Sans */
+  /* 字体混排:DM Sans (sans) for headings + Source Sans 3 (sans) for body —— 经典低对比 sans-pairing */
+  /* 强化对比用 hero h1 加大字号 + negative letter-spacing */
+
   .gradient-text { background: linear-gradient(135deg, #00D4AA, #FFA726); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
   .gradient-bg { background: linear-gradient(135deg, #00D4AA, #00B894); }
+
+  /* 价格层级强化(类比 BG Vanish 改造):Pro 卡片价格字号放大、emerald 强调;其他保持 */
+  .price-display {
+    font-size: 2.25rem; /* text-4xl 默认 */
+    line-height: 1;
+    font-weight: 800;
+    color: #E6EDF3;
+    letter-spacing: -0.02em;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 2px;
+  }
+  .price-display .currency {
+    font-size: 1.25rem;
+    color: #8B949E;
+    font-weight: 700;
+  }
+  .price-display .cents {
+    font-size: 1.5rem;
+    color: rgba(230, 237, 243, 0.7);
+    font-weight: 700;
+  }
+  .price-display .period {
+    font-size: 1rem;
+    color: #8B949E;
+    font-weight: 400;
+    margin-left: 4px;
+  }
+  /* Pro / "Best Value" 卡片价格强化版 */
+  .pricing-card.popular .price-display,
+  .price-display.is-popular {
+    font-size: 3rem; /* text-5xl */
+    font-weight: 900;
+    color: #00D4AA; /* emerald */
+    letter-spacing: -0.03em;
+  }
+  .pricing-card.popular .price-display .currency,
+  .price-display.is-popular .currency {
+    color: rgba(0, 212, 170, 0.6);
+  }
+  .pricing-card.popular .price-display .cents,
+  .price-display.is-popular .cents {
+    color: #6EE7B7; /* emerald-300 */
+  }
 
   /* Feature / pricing card hover (taste-frontend rule 3) */
   .lift-card {
@@ -377,10 +429,68 @@ function renderTool() {
 
 // Hero section
 function renderHero(page) {
+  // Bento 风格 Hero:左文 + 右工具预览卡片
   return `
-  <section class="max-w-4xl mx-auto px-4 pt-20 pb-12 text-center">
-    <h1 class="text-4xl md:text-5xl lg:text-6xl font-extrabold leading-tight mb-6">${page.h1}</h1>
-    <p class="text-lg md:text-xl text-gray-400 max-w-2xl mx-auto mb-12">${page.h2}</p>
+  <section class="max-w-6xl mx-auto px-4 pt-16 pb-12">
+    <div class="grid lg:grid-cols-2 gap-10 lg:gap-16 items-center">
+      <!-- 左:H1 + 副标题 + 信任点 -->
+      <div class="text-center lg:text-left">
+        <h1 class="text-4xl md:text-5xl lg:text-6xl font-extrabold leading-tight mb-6">${page.h1}</h1>
+        <p class="text-lg md:text-xl text-gray-400 max-w-2xl lg:max-w-none mx-auto lg:mx-0 mb-6">${page.h2}</p>
+        <!-- Mini Trust Strip —— 在 Hero 加信任点 + 平台 chip -->
+        <div class="flex flex-wrap items-center justify-center lg:justify-start gap-x-4 gap-y-2 text-sm text-gray-400 mb-8">
+          <span class="inline-flex items-center gap-1.5"><span class="text-emerald-400">⚡</span> 5 sec avg</span>
+          <span class="inline-flex items-center gap-1.5"><span class="text-amber-400">🔒</span> Private</span>
+          <span class="inline-flex items-center gap-1.5"><span class="text-blue-400">🌐</span> 100+ languages</span>
+        </div>
+        <a href="#tool" class="inline-flex items-center gap-2 gradient-bg px-7 py-3.5 rounded-xl font-semibold text-white hover:opacity-90 transition shadow-lg shadow-emerald-500/20">
+          Try ClipScriber Free
+          <span class="inline-block transition-transform group-hover:translate-x-0.5">→</span>
+        </a>
+      </div>
+      <!-- 右:Bento 工具预览卡片 -->
+      <div class="relative">
+        <div class="bg-surface-elevated border border-white/10 rounded-2xl p-6 shadow-2xl shadow-emerald-500/5">
+          <!-- 模拟 URL input -->
+          <div class="flex items-center gap-2 bg-black/40 border border-white/10 rounded-lg px-3 py-2.5 mb-4">
+            <svg class="w-4 h-4 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <span class="text-gray-500 text-sm flex-1">Paste TikTok / YouTube link...</span>
+            <span class="text-xs text-emerald-400 font-mono">READY</span>
+          </div>
+          <!-- 平台 chip -->
+          <div class="flex flex-wrap gap-2 mb-4">
+            <span class="text-xs bg-white/5 border border-white/10 rounded-full px-2.5 py-1 text-gray-300">TikTok</span>
+            <span class="text-xs bg-white/5 border border-white/10 rounded-full px-2.5 py-1 text-gray-300">Instagram</span>
+            <span class="text-xs bg-white/5 border border-white/10 rounded-full px-2.5 py-1 text-gray-300">YouTube</span>
+            <span class="text-xs bg-white/5 border border-white/10 rounded-full px-2.5 py-1 text-gray-300">X</span>
+            <span class="text-xs bg-white/5 border border-white/10 rounded-full px-2.5 py-1 text-gray-300">+12 more</span>
+          </div>
+          <!-- 模拟进度条 -->
+          <div class="mb-3">
+            <div class="flex justify-between text-xs text-gray-500 mb-1.5">
+              <span>Transcribing...</span>
+              <span class="font-mono text-emerald-400">3.2s</span>
+            </div>
+            <div class="h-1.5 bg-white/5 rounded-full overflow-hidden">
+              <div class="h-full gradient-bg rounded-full" style="width: 68%"></div>
+            </div>
+          </div>
+          <!-- 模拟输出预览 -->
+          <div class="bg-black/30 border border-white/5 rounded-lg p-3 font-mono text-xs text-gray-400 leading-relaxed">
+            <span class="text-emerald-400">[00:00]</span> Hey everyone, welcome back to the channel...<br>
+            <span class="text-emerald-400">[00:04]</span> Today we're going to talk about three things...
+          </div>
+        </div>
+        <!-- 浮动小角标:5 free / day -->
+        <div class="absolute -top-3 -right-3 gradient-bg text-xs font-bold px-3 py-1.5 rounded-full shadow-lg text-white hidden sm:block">
+          🎉 5 free / day
+        </div>
+        <!-- 浮动小角标:TXT+SRT+VTT+DOCX -->
+        <div class="absolute -bottom-3 -left-3 bg-amber-500 text-gray-900 text-xs font-bold px-3 py-1.5 rounded-full shadow-lg hidden sm:block">
+          TXT · SRT · VTT · DOCX
+        </div>
+      </div>
+    </div>
   </section>
   `;
 }
@@ -441,7 +551,7 @@ function renderPricing() {
     <div class="grid md:grid-cols-3 gap-6">
       <div class="fade-in lift-card bg-brand-900/30 border border-brand-800/50 rounded-2xl p-8">
         <h3 class="text-2xl font-bold mb-2">Free</h3>
-        <div class="text-4xl font-extrabold mb-6">$0<span class="text-base font-normal text-gray-400">/forever</span></div>
+        <div class="price-display mb-6"><span class="currency">$</span>0<span class="period">/forever</span></div>
         <ul class="space-y-3 text-gray-300 mb-8">
           <li>✅ 5 transcriptions per day</li>
           <li>✅ Chapters (5/month)</li>
@@ -451,10 +561,10 @@ function renderPricing() {
         </ul>
         <a href="/" class="block text-center bg-brand-800 hover:bg-brand-700 px-6 py-3 rounded-lg font-semibold transition">Start Free</a>
       </div>
-      <div class="fade-in lift-card bg-brand-900/30 border-2 border-emerald-500 rounded-2xl p-8 relative">
+      <div class="fade-in lift-card pricing-card popular bg-brand-900/30 border-2 border-emerald-500 rounded-2xl p-8 relative">
         <div class="absolute -top-3 left-1/2 -translate-x-1/2 gradient-bg text-xs font-bold px-3 py-1 rounded-full shadow-lg">BEST VALUE</div>
         <h3 class="text-2xl font-bold mb-2">Pro</h3>
-        <div class="text-4xl font-extrabold mb-6">$8<span class="text-base font-normal text-gray-400">/month</span></div>
+        <div class="price-display is-popular mb-6"><span class="currency">$</span>8<span class="period">/month</span></div>
         <ul class="space-y-3 text-gray-300 mb-8">
           <li>✅ Unlimited transcriptions</li>
           <li>✅ Unlimited Chapters</li>
@@ -472,7 +582,7 @@ function renderPricing() {
       </div>
       <div class="fade-in lift-card bg-brand-900/30 border border-purple-500/50 rounded-2xl p-8">
         <h3 class="text-2xl font-bold mb-2">Team</h3>
-        <div class="text-4xl font-extrabold mb-6">$20<span class="text-base font-normal text-gray-400">/month</span></div>
+        <div class="price-display mb-6"><span class="currency">$</span>20<span class="period">/month</span></div>
         <ul class="space-y-3 text-gray-300 mb-8">
           <li>✅ Everything in Pro</li>
           <li>✅ Up to 5 members</li>
